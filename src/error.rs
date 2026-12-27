@@ -96,6 +96,10 @@ pub enum Error {
     #[error("invalid file checksum")]
     ChecksumMismatch,
 
+    /// The operation was cancelled through the caller's cancellation token.
+    #[error("operation cancelled")]
+    Cancelled,
+
     /// An upload failed and could not be recovered.
     #[error("upload failed: {0}")]
     Upload(String),
@@ -136,5 +140,15 @@ impl Error {
             Error::Api { code, .. } => Some(*code),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_error_display_is_clear_and_payload_free() {
+        assert_eq!(Error::Cancelled.to_string(), "operation cancelled");
     }
 }

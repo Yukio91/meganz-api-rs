@@ -73,3 +73,39 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     null/empty body, invalid JSON and no raw-body leakage in error text.
 - **Notes:** pure JSON layer only; see `references/protocol.md` envelope
   rules. Keep request/response value types small and reusable by later DTOs.
+
+### T-102 - Hashcash challenge parser and solver
+
+- **Status:** done. Canon: commits `21de854`, `c6aea6f`, `4441ca8` and `90c08a3` on `feat/hashcash-solver`; 10 new hashcash/error tests, 56 total; gate `GATE PASSED`; version 0.0.3.
+- **Milestone:** M1.
+- **Blocker:** T-101.
+- **Scope:** `src/transport/mod.rs` (create), `src/transport/hashcash.rs`,
+  `src/error.rs` (add `Error::Cancelled`), `src/lib.rs` (add
+  `pub mod transport;` only), `Cargo.toml`/`Cargo.lock` (add `tokio-util`
+  with the feature that provides `tokio_util::sync::CancellationToken`),
+  module tests. No HTTP, no reqwest. Owns version bump 0.0.3.
+- **Acceptance:**
+  - Challenge parser validates version 1 and at least four `:`-separated
+    fields (`version:easiness:param:token`), extracts `easiness` and
+    `token_string`, ignores `param`, and base64-decodes the token to at
+    least 48 bytes (use the first 48); malformed or short tokens fail with
+    `Error::InvalidInput` or `Error::Crypto`.
+  - Threshold uses
+    `(((easiness & 63) << 1) + 1) << (((easiness >> 6) * 7) + 3)` with
+    overflow-safe saturating arithmetic (thresholds above `u64::MAX` behave
+    as `u64::MAX`), with boundary tests for low and high easiness values.
+  - Solver builds the 4-byte prefix + 262144 x 48-byte token buffer
+    (12,582,916 bytes) once per solve, accepts a SHA-256 digest whose first
+    4 bytes as a big-endian u32 are `<= threshold`, increments the prefix as
+    a little-endian counter, checks cancellation between iterations
+    (`Error::Cancelled`), and formats the header value
+    `1:<token-string>:<base64url(prefix)>`.
+  - `Error::Cancelled` is added to `src/error.rs` with clear `Display` and
+    no secret payload.
+  - Tests cover parser success/failures, threshold boundaries, header
+    formatting, prefix increment/wrap and a solver path with an injectable
+    threshold or buffer hook; no test mines a realistic difficulty and a
+    pre-cancelled token returns `Error::Cancelled`.
+- **Notes:** hashcash buffer is ~12.6 MB; allocate it once per solve and do
+  not allocate per iteration. Async transport invokes the solver on the
+  blocking pool in T-122.

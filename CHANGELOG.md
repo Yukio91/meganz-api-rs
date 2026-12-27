@@ -3,6 +3,11 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.3 - 2026-12-27
+
+- Added MEGA hashcash challenge parsing, overflow-safe threshold calculation
+  and proof-of-work solving with cancellation support, plus `Error::Cancelled`.
+
 ## 0.0.2 - 2026-12-27
 
 - Added the transport-independent MEGA API request/response envelope codecs
