@@ -109,3 +109,27 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** hashcash buffer is ~12.6 MB; allocate it once per solve and do
   not allocate per iteration. Async transport invokes the solver on the
   blocking pool in T-122.
+
+### T-121 - Retry policy classification
+
+- **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
+- **Milestone:** M1.
+- **Blocker:** T-102 (transport module exists).
+- **Scope:** `src/transport/retry.rs`, `src/transport/mod.rs` (exports),
+  module tests. No HTTP calls, no reqwest. Owns version bump 0.0.4.
+- **Acceptance:**
+  - API result codes classify as `-3` retry, `-27` hashcash and every other
+    nonzero code fatal; upload callers can opt into treating `-4` and `-5`
+    as retryable while normal API callers keep them fatal; `0` is not a
+    retry decision.
+  - HTTP classification maps status 500 with reason phrase
+    `Server Too Busy` (trimmed, case-insensitive) to synthetic `-3`, HTTP
+    402 with non-empty `X-Hashcash` to `-27` plus the challenge string, and
+    any other non-2xx status to a non-retryable outcome preserving the
+    status code; 2xx is success.
+  - `ClientOptions::retry_delay` boundary behavior is covered (attempt
+    0/out-of-range, first delay, growth factor, optional cap).
+  - Table-driven unit tests cover all classifications and edge cases; no
+    network or sleeps.
+- **Notes:** classification is pure and transport-agnostic; T-122 wires it
+  into `HttpTransport`. Use the exact `references/protocol.md` retry rules.
