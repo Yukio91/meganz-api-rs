@@ -28,7 +28,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-121 | M1 | Retry policy classification | done | T-102 |
 | T-103 | M1 | HTTP API transport core | done | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
-| T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
+| T-104 | M2 | Auth and account protocol DTOs | in-progress | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | planned | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
@@ -59,7 +59,7 @@ T-101, T-102, T-103, T-121 and T-122 are completed and archived in
 
 ### T-104 - Auth and account protocol DTOs
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/auth-account-dtos).
 - **Milestone:** M2.
 - **Blocker:** T-101.
 - **Scope:** `src/protocol/auth.rs`, `src/protocol/account.rs`,
