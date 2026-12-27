@@ -110,6 +110,45 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   not allocate per iteration. Async transport invokes the solver on the
   blocking pool in T-122.
 
+### T-103 - HTTP API transport core
+
+- **Status:** done. Canon: commits `3d2c8bf` and `c53763e` on `feat/http-transport-core`; 12 new tests (10 transport, 1 error, 1 options), 74 total; gate `GATE PASSED`; version 0.0.5.
+- **Milestone:** M1.
+- **Blocker:** T-101, T-102, T-121.
+- **Scope:** `src/transport/mod.rs`, `src/transport/http.rs`,
+  `src/error.rs` (replace `Error::Http(reqwest::Error)` with sanitized
+  `Error::Transport { kind, detail }` per D-005), `src/options.rs` (add
+  bounded request/connect timeout fields with defaults), `src/lib.rs`
+  (transport exports if needed), `Cargo.toml`/`Cargo.lock` (version bump
+  and test feature/dev dependency only if needed for loopback tests),
+  module tests and/or `tests/http_transport.rs`. Owns version bump 0.0.5.
+- **Acceptance:**
+  - `HttpTransport` is built from `ClientOptions` and supports an injectable
+    reqwest client/base URL for tests; sequence `id` starts at 0, increments
+    per request and wraps at `u32::MAX` (wrap covered without sending 2^32
+    requests); every request appends `id`, `ak`, optional `sid` and
+    per-request query args with URL-encoded values.
+  - Request body is `[request]` JSON with an `application/json` content type
+    via `protocol::encode_request`; responses decode through
+    `protocol::decode_response`.
+  - `ClientOptions` gains bounded request and connect timeout fields with
+    documented defaults; the transport builds its reqwest client with those
+    timeouts.
+  - Status mapping: HTTP 500 `Server Too Busy` -> `Error::Api(-3)`, HTTP 402
+    with `X-Hashcash` -> `Error::Api(-27)`, other non-2xx -> sanitized
+    `Error::Transport`; errors never include URL, query string (`sid`),
+    headers or response body in `Display`/`Debug`.
+  - One request attempt enforces cancellation before send and while reading
+    (`Error::Cancelled`) and maps request/connect timeouts to a typed
+    `Error::Transport` timeout kind.
+  - Loopback `127.0.0.1:0` tests only, deterministic without sleeps for
+    synchronization, cover query params, sequence id increment/wrap, body,
+    success/error forms, status mapping, timeout, cancellation and
+    redaction.
+- **Notes:** single-attempt transport only; retries and hashcash solving are
+  added by T-122. No high-level client state or DTOs beyond envelope;
+  response DTO parsing stays in `protocol`.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

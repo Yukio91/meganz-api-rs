@@ -14,5 +14,5 @@ pub mod protocol;
 pub mod transport;
 pub mod util;
 
-pub use error::{api_code, api_code_name, Error};
+pub use error::{api_code, api_code_name, Error, TransportErrorKind};
 pub use options::ClientOptions;
