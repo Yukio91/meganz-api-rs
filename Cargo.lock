@@ -599,7 +599,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "meganz-api-rs"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -619,6 +619,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
  "zeroize",
@@ -1206,6 +1207,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "pin-project-lite",
  "tokio",
 ]
