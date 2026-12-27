@@ -27,7 +27,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-102 | M1 | Hashcash challenge parser and solver | done | T-101 |
 | T-121 | M1 | Retry policy classification | done | T-102 |
 | T-103 | M1 | HTTP API transport core | done | T-101, T-102, T-121 |
-| T-122 | M1 | Transport retries and hashcash handshake | planned | T-102, T-103, T-121 |
+| T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | planned | T-104, T-105 |
@@ -52,35 +52,8 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M1 - Protocol core and transport
 
-### T-122 - Transport retries and hashcash handshake
-
-- **Status:** planned (branch: -).
-- **Milestone:** M1.
-- **Blocker:** T-102, T-103, T-121.
-- **Scope:** `src/transport/http.rs`, `src/transport/mod.rs` (exports if
-  needed), `src/error.rs` only if a required variant is missing, module
-  tests and/or `tests/http_transport.rs`. Owns version bump 0.0.6.
-- **Acceptance:**
-  - Retry loop mirrors `references/protocol.md`: API `-3` and empty/null
-    responses retry after `ClientOptions::retry_delay` up to
-    `max_attempts`; fatal API codes return immediately as `Error::Api`
-    without retry; cancellation is honored before send, between retries and
-    during backoff delays (`Error::Cancelled`).
-  - `-27` and HTTP 402 `X-Hashcash` challenges are solved via
-    `tokio::task::spawn_blocking` with cancellation propagated; the solution
-    is sent as `X-Hashcash` on the next attempt.
-  - At most `max_hashcash_attempts` (default 3) solved tokens are submitted
-    per logical request; exhausting the limit returns `Error::Api(-27)`;
-    after a solved challenge the normal attempt counter resets to the first
-    attempt; multiple challenges in one request are handled.
-  - Loopback `127.0.0.1:0` mock tests cover `-3` retries then success,
-    exhausted attempts, fatal code without retry, HTTP 500 Server Too Busy,
-    `-27` challenge handshake, HTTP 402 header handshake, max hashcash
-    attempts, attempt-counter reset, cancellation and redacted errors; no
-    realistic mining difficulty, no synchronization sleeps.
-- **Notes:** depends on the T-103 single-attempt transport and the T-102
-  solver; keep all HTTP I/O in the transport and never log secrets, URLs or
-  bodies.
+T-101, T-102, T-103, T-121 and T-122 are completed and archived in
+`docs/TASKS-ARCHIVE.md`.
 
 ## M2 - Session and account
 

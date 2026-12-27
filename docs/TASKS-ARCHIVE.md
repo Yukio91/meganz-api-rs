@@ -172,3 +172,33 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     network or sleeps.
 - **Notes:** classification is pure and transport-agnostic; T-122 wires it
   into `HttpTransport`. Use the exact `references/protocol.md` retry rules.
+
+### T-122 - Transport retries and hashcash handshake
+
+- **Status:** done. Canon: commit `85c3453` on `feat/transport-retries`; 17 new tests, 91 total; gate `GATE PASSED`; version 0.0.6.
+- **Milestone:** M1.
+- **Blocker:** T-102, T-103, T-121.
+- **Scope:** `src/transport/http.rs`, `src/transport/mod.rs` (exports if
+  needed), `src/error.rs` only if a required variant is missing, module
+  tests and/or `tests/http_transport.rs`. Owns version bump 0.0.6.
+- **Acceptance:**
+  - Retry loop mirrors `references/protocol.md`: API `-3` and empty/null
+    responses retry after `ClientOptions::retry_delay` up to
+    `max_attempts`; fatal API codes return immediately as `Error::Api`
+    without retry; cancellation is honored before send, between retries and
+    during backoff delays (`Error::Cancelled`).
+  - `-27` and HTTP 402 `X-Hashcash` challenges are solved via
+    `tokio::task::spawn_blocking` with cancellation propagated; the solution
+    is sent as `X-Hashcash` on the next attempt.
+  - At most `max_hashcash_attempts` (default 3) solved tokens are submitted
+    per logical request; exhausting the limit returns `Error::Api(-27)`;
+    after a solved challenge the normal attempt counter resets to the first
+    attempt; multiple challenges in one request are handled.
+  - Loopback `127.0.0.1:0` mock tests cover `-3` retries then success,
+    exhausted attempts, fatal code without retry, HTTP 500 Server Too Busy,
+    `-27` challenge handshake, HTTP 402 header handshake, max hashcash
+    attempts, attempt-counter reset, cancellation and redacted errors; no
+    realistic mining difficulty, no synchronization sleeps.
+- **Notes:** depends on the T-103 single-attempt transport and the T-102
+  solver; keep all HTTP I/O in the transport and never log secrets, URLs or
+  bodies.
