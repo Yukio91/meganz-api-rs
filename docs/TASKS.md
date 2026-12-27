@@ -25,7 +25,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-002 | M0 | Workflow canon, project skill, board and quality gate | done | T-001 |
 | T-101 | M1 | Protocol envelope and error decoding | done | - |
 | T-102 | M1 | Hashcash challenge parser and solver | done | T-101 |
-| T-121 | M1 | Retry policy classification | in-progress | T-102 |
+| T-121 | M1 | Retry policy classification | done | T-102 |
 | T-103 | M1 | HTTP API transport core | planned | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | planned | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
@@ -51,30 +51,6 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M1 - Protocol core and transport
-
-### T-121 - Retry policy classification
-
-- **Status:** in-progress (branch: feat/retry-policy).
-- **Milestone:** M1.
-- **Blocker:** T-102 (transport module exists).
-- **Scope:** `src/transport/retry.rs`, `src/transport/mod.rs` (exports),
-  module tests. No HTTP calls, no reqwest. Owns version bump 0.0.4.
-- **Acceptance:**
-  - API result codes classify as `-3` retry, `-27` hashcash and every other
-    nonzero code fatal; upload callers can opt into treating `-4` and `-5`
-    as retryable while normal API callers keep them fatal; `0` is not a
-    retry decision.
-  - HTTP classification maps status 500 with reason phrase
-    `Server Too Busy` (trimmed, case-insensitive) to synthetic `-3`, HTTP
-    402 with non-empty `X-Hashcash` to `-27` plus the challenge string, and
-    any other non-2xx status to a non-retryable outcome preserving the
-    status code; 2xx is success.
-  - `ClientOptions::retry_delay` boundary behavior is covered (attempt
-    0/out-of-range, first delay, growth factor, optional cap).
-  - Table-driven unit tests cover all classifications and edge cases; no
-    network or sleeps.
-- **Notes:** classification is pure and transport-agnostic; T-122 wires it
-  into `HttpTransport`. Use the exact `references/protocol.md` retry rules.
 
 ### T-103 - HTTP API transport core
 
