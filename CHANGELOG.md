@@ -3,6 +3,12 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.5 - 2026-12-27
+
+- Added the single-attempt `HttpTransport` with bounded request/connect
+  timeouts, cancellation, query parameters, sequence ids and sanitized
+  `Error::Transport` failures, plus `ClientOptions` timeout fields.
+
 ## 0.0.4 - 2026-12-27
 
 - Added pure API result-code and HTTP status retry classification for the

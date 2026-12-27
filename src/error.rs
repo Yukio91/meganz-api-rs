@@ -1,5 +1,7 @@
 //! Error types and MEGA API result codes.
 
+use std::fmt;
+
 use thiserror::Error;
 
 /// MEGA API result codes used by `meganz-api-rs`.
@@ -65,6 +67,30 @@ pub fn api_code_name(code: i32) -> &'static str {
     }
 }
 
+/// Category of a sanitized HTTP transport failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransportErrorKind {
+    /// A request or connection timeout elapsed.
+    Timeout,
+    /// A connection could not be established.
+    Connect,
+    /// The request or response body could not be read.
+    Request,
+    /// The server returned an unexpected non-2xx HTTP status.
+    HttpStatus(u16),
+}
+
+impl fmt::Display for TransportErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Timeout => f.write_str("timeout"),
+            Self::Connect => f.write_str("connect"),
+            Self::Request => f.write_str("request"),
+            Self::HttpStatus(status) => write!(f, "HTTP {status}"),
+        }
+    }
+}
+
 /// Errors returned by `meganz-api-rs`.
 #[derive(Debug, Error)]
 pub enum Error {
@@ -72,9 +98,14 @@ pub enum Error {
     #[error("MEGA API error {code} ({name})")]
     Api { code: i32, name: &'static str },
 
-    /// The HTTP transport failed.
-    #[error("HTTP error: {0}")]
-    Http(#[from] reqwest::Error),
+    /// The HTTP transport failed; the detail is static and redacted.
+    #[error("transport error ({kind}): {detail}")]
+    Transport {
+        /// Failure category.
+        kind: TransportErrorKind,
+        /// Static, redacted description of the failure.
+        detail: &'static str,
+    },
 
     /// An argument or credential is invalid.
     #[error("invalid input: {0}")]
@@ -141,6 +172,10 @@ impl Error {
             _ => None,
         }
     }
+
+    pub(crate) fn transport(kind: TransportErrorKind, detail: &'static str) -> Self {
+        Error::Transport { kind, detail }
+    }
 }
 
 #[cfg(test)]
@@ -150,5 +185,15 @@ mod tests {
     #[test]
     fn cancelled_error_display_is_clear_and_payload_free() {
         assert_eq!(Error::Cancelled.to_string(), "operation cancelled");
+    }
+
+    #[test]
+    fn transport_error_display_includes_kind_and_static_detail() {
+        let error = Error::transport(TransportErrorKind::Timeout, "request timed out");
+        assert_eq!(
+            error.to_string(),
+            "transport error (timeout): request timed out"
+        );
+        assert_eq!(TransportErrorKind::HttpStatus(404).to_string(), "HTTP 404");
     }
 }
