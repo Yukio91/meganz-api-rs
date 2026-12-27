@@ -24,10 +24,12 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-001 | M0 | Crate foundation and crypto layer | done | - |
 | T-002 | M0 | Workflow canon, project skill, board and quality gate | done | T-001 |
 | T-101 | M1 | Protocol envelope and error decoding | done | - |
-| T-102 | M1 | Hashcash solver and retry policy | planned | T-101 |
-| T-103 | M1 | HTTP API transport with retries and hashcash | planned | T-101, T-102 |
+| T-102 | M1 | Hashcash challenge parser and solver | planned | T-101 |
+| T-121 | M1 | Retry policy classification | planned | T-102 |
+| T-103 | M1 | HTTP API transport core | planned | T-101, T-102, T-121 |
+| T-122 | M1 | Transport retries and hashcash handshake | planned | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
-| T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104 |
+| T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | planned | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
@@ -39,7 +41,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-114 | M4 | Streaming download with checksum verification | planned | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | planned | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | planned | T-103, T-105, T-107 |
-| T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116 |
+| T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | planned | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | planned | T-117, T-119, Q-001 |
@@ -50,72 +52,134 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M1 - Protocol core and transport
 
-### T-102 - Hashcash solver and retry policy
+### T-102 - Hashcash challenge parser and solver
 
 - **Status:** planned (branch: -).
 - **Milestone:** M1.
-- **Blocker:** T-101 (module/export sequencing on `src/lib.rs`).
+- **Blocker:** T-101.
 - **Scope:** `src/transport/mod.rs` (create), `src/transport/hashcash.rs`,
-  `src/transport/retry.rs`, `src/error.rs` (add `Error::Cancelled`),
-  `src/lib.rs` (add `pub mod transport;` only), `Cargo.toml`/`Cargo.lock`
-  (add `tokio-util` with the feature that provides
-  `tokio_util::sync::CancellationToken`), module tests. Owns version bump
-  0.0.3.
+  `src/error.rs` (add `Error::Cancelled`), `src/lib.rs` (add
+  `pub mod transport;` only), `Cargo.toml`/`Cargo.lock` (add `tokio-util`
+  with the feature that provides `tokio_util::sync::CancellationToken`),
+  module tests. No HTTP, no reqwest. Owns version bump 0.0.3.
 - **Acceptance:**
-  - Challenge parser validates version 1 and four `:`-separated fields,
-    extracts `easiness`, `token_string`, and base64-decoded 48-byte token;
-    rejects malformed/short tokens with `Error::InvalidInput` or
-    `Error::Crypto`.
-  - Threshold formula equals
-    `(((easiness & 63) << 1) + 1) << (((easiness >> 6) * 7) + 3)` using
-    overflow-safe arithmetic, tested at boundary values.
-  - Solver builds the 4-byte prefix + 262144 x 48-byte token buffer, accepts
-    a SHA-256 digest whose first 4 bytes as big-endian u32 are `<=
-    threshold`, increments the prefix as a little-endian counter, checks
-    cancellation between iterations (returns `Error::Cancelled`), and
-    returns header value `1:<token-string>:<base64url(prefix)>`.
-  - Tests exercise parser/threshold/format/counter logic with an injectable
-    threshold or buffer hook and never mine a realistic difficulty.
-  - Retry policy classifies API codes `-3` retry, `-27` hashcash, others
-    fatal; maps upload-only retry codes `-4`/`-5` for upload callers; maps
-    HTTP 500 `Server Too Busy` to `-3` and HTTP 402 `X-Hashcash` to `-27`
-    plus challenge; `retry_delay` boundaries covered.
-- **Notes:** hashcash buffer is ~12.6 MB; do not allocate it per iteration.
-  Async transport will invoke the solver via the blocking pool in T-103.
+  - Challenge parser validates version 1 and at least four `:`-separated
+    fields (`version:easiness:param:token`), extracts `easiness` and
+    `token_string`, ignores `param`, and base64-decodes the token to at
+    least 48 bytes (use the first 48); malformed or short tokens fail with
+    `Error::InvalidInput` or `Error::Crypto`.
+  - Threshold uses
+    `(((easiness & 63) << 1) + 1) << (((easiness >> 6) * 7) + 3)` with
+    overflow-safe saturating arithmetic (thresholds above `u64::MAX` behave
+    as `u64::MAX`), with boundary tests for low and high easiness values.
+  - Solver builds the 4-byte prefix + 262144 x 48-byte token buffer
+    (12,582,916 bytes) once per solve, accepts a SHA-256 digest whose first
+    4 bytes as a big-endian u32 are `<= threshold`, increments the prefix as
+    a little-endian counter, checks cancellation between iterations
+    (`Error::Cancelled`), and formats the header value
+    `1:<token-string>:<base64url(prefix)>`.
+  - `Error::Cancelled` is added to `src/error.rs` with clear `Display` and
+    no secret payload.
+  - Tests cover parser success/failures, threshold boundaries, header
+    formatting, prefix increment/wrap and a solver path with an injectable
+    threshold or buffer hook; no test mines a realistic difficulty and a
+    pre-cancelled token returns `Error::Cancelled`.
+- **Notes:** hashcash buffer is ~12.6 MB; allocate it once per solve and do
+  not allocate per iteration. Async transport invokes the solver on the
+  blocking pool in T-122.
 
-### T-103 - HTTP API transport with retries and hashcash
+### T-121 - Retry policy classification
 
 - **Status:** planned (branch: -).
 - **Milestone:** M1.
-- **Blocker:** T-101, T-102.
+- **Blocker:** T-102 (transport module exists).
+- **Scope:** `src/transport/retry.rs`, `src/transport/mod.rs` (exports),
+  module tests. No HTTP calls, no reqwest. Owns version bump 0.0.4.
+- **Acceptance:**
+  - API result codes classify as `-3` retry, `-27` hashcash and every other
+    nonzero code fatal; upload callers can opt into treating `-4` and `-5`
+    as retryable while normal API callers keep them fatal; `0` is not a
+    retry decision.
+  - HTTP classification maps status 500 with reason phrase
+    `Server Too Busy` (trimmed, case-insensitive) to synthetic `-3`, HTTP
+    402 with non-empty `X-Hashcash` to `-27` plus the challenge string, and
+    any other non-2xx status to a non-retryable outcome preserving the
+    status code; 2xx is success.
+  - `ClientOptions::retry_delay` boundary behavior is covered (attempt
+    0/out-of-range, first delay, growth factor, optional cap).
+  - Table-driven unit tests cover all classifications and edge cases; no
+    network or sleeps.
+- **Notes:** classification is pure and transport-agnostic; T-122 wires it
+  into `HttpTransport`. Use the exact `references/protocol.md` retry rules.
+
+### T-103 - HTTP API transport core
+
+- **Status:** planned (branch: -).
+- **Milestone:** M1.
+- **Blocker:** T-101, T-102, T-121.
 - **Scope:** `src/transport/mod.rs`, `src/transport/http.rs`,
   `src/error.rs` (replace `Error::Http(reqwest::Error)` with sanitized
   `Error::Transport { kind, detail }` per D-005), `src/options.rs` (add
   bounded request/connect timeout fields with defaults), `src/lib.rs`
-  (transport exports if needed), `Cargo.toml`/`Cargo.lock` only if a dev
-  dependency/feature is needed for loopback tests, tests. Owns version bump
-  0.0.4.
+  (transport exports if needed), `Cargo.toml`/`Cargo.lock` (version bump
+  and test feature/dev dependency only if needed for loopback tests),
+  module tests and/or `tests/http_transport.rs`. Owns version bump 0.0.5.
 - **Acceptance:**
-  - `HttpTransport` is built from `ClientOptions` and an injectable HTTP
-    client/base URL; sequence `id` starts at 0, increments per request and
-    wraps; every request appends `id`, `ak`, optional `sid` and per-request
-    query args; body is `[request]` JSON with JSON content type.
-  - Retry behavior mirrors `references/protocol.md`: `-3` and empty body
-    retried with `ClientOptions::retry_delay`, HTTP 500 `Server Too Busy`
-    mapped to `-3`, `-27`/HTTP 402 `X-Hashcash` solved on the blocking pool
-    with cancellation and sent as `X-Hashcash`, max hashcash solves enforced
-    (default 3) and attempt counter reset after a solved challenge, fatal API
-    codes returned immediately as `Error::Api`.
-  - Transport errors are sanitized (`Error::Transport`): tests assert
-    `Display`/`Debug` contain no URL, query string, `sid` or response body.
-  - Request timeout and cancellation are enforced before send, between
-    retries and while reading; timeout maps to a typed transport error,
-    cancellation to `Error::Cancelled`.
-  - Tests use loopback `127.0.0.1:0` mock server only, deterministic without
-    sleeps for synchronization; cover query params, sequence wrap, error
-    forms, retries, hashcash handshake, timeout and cancellation.
-- **Notes:** no high-level client state or DTOs beyond envelope here;
-  response decoding stays in `protocol`.
+  - `HttpTransport` is built from `ClientOptions` and supports an injectable
+    reqwest client/base URL for tests; sequence `id` starts at 0, increments
+    per request and wraps at `u32::MAX` (wrap covered without sending 2^32
+    requests); every request appends `id`, `ak`, optional `sid` and
+    per-request query args with URL-encoded values.
+  - Request body is `[request]` JSON with an `application/json` content type
+    via `protocol::encode_request`; responses decode through
+    `protocol::decode_response`.
+  - `ClientOptions` gains bounded request and connect timeout fields with
+    documented defaults; the transport builds its reqwest client with those
+    timeouts.
+  - Status mapping: HTTP 500 `Server Too Busy` -> `Error::Api(-3)`, HTTP 402
+    with `X-Hashcash` -> `Error::Api(-27)`, other non-2xx -> sanitized
+    `Error::Transport`; errors never include URL, query string (`sid`),
+    headers or response body in `Display`/`Debug`.
+  - One request attempt enforces cancellation before send and while reading
+    (`Error::Cancelled`) and maps request/connect timeouts to a typed
+    `Error::Transport` timeout kind.
+  - Loopback `127.0.0.1:0` tests only, deterministic without sleeps for
+    synchronization, cover query params, sequence id increment/wrap, body,
+    success/error forms, status mapping, timeout, cancellation and
+    redaction.
+- **Notes:** single-attempt transport only; retries and hashcash solving are
+  added by T-122. No high-level client state or DTOs beyond envelope;
+  response DTO parsing stays in `protocol`.
+
+### T-122 - Transport retries and hashcash handshake
+
+- **Status:** planned (branch: -).
+- **Milestone:** M1.
+- **Blocker:** T-102, T-103, T-121.
+- **Scope:** `src/transport/http.rs`, `src/transport/mod.rs` (exports if
+  needed), `src/error.rs` only if a required variant is missing, module
+  tests and/or `tests/http_transport.rs`. Owns version bump 0.0.6.
+- **Acceptance:**
+  - Retry loop mirrors `references/protocol.md`: API `-3` and empty/null
+    responses retry after `ClientOptions::retry_delay` up to
+    `max_attempts`; fatal API codes return immediately as `Error::Api`
+    without retry; cancellation is honored before send, between retries and
+    during backoff delays (`Error::Cancelled`).
+  - `-27` and HTTP 402 `X-Hashcash` challenges are solved via
+    `tokio::task::spawn_blocking` with cancellation propagated; the solution
+    is sent as `X-Hashcash` on the next attempt.
+  - At most `max_hashcash_attempts` (default 3) solved tokens are submitted
+    per logical request; exhausting the limit returns `Error::Api(-27)`;
+    after a solved challenge the normal attempt counter resets to the first
+    attempt; multiple challenges in one request are handled.
+  - Loopback `127.0.0.1:0` mock tests cover `-3` retries then success,
+    exhausted attempts, fatal code without retry, HTTP 500 Server Too Busy,
+    `-27` challenge handshake, HTTP 402 header handshake, max hashcash
+    attempts, attempt-counter reset, cancellation and redacted errors; no
+    realistic mining difficulty, no synchronization sleeps.
+- **Notes:** depends on the T-103 single-attempt transport and the T-102
+  solver; keep all HTTP I/O in the transport and never log secrets, URLs or
+  bodies.
 
 ## M2 - Session and account
 
@@ -126,7 +190,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Blocker:** T-101.
 - **Scope:** `src/protocol/auth.rs`, `src/protocol/account.rs`,
   `src/protocol/mod.rs`, module tests. No client state or transport. Owns
-  version bump 0.0.5.
+  version bump 0.0.7.
 - **Acceptance:**
   - Serde DTOs with exact wire names for `us0` (prelogin: `user`; response
     `v`, `s`), `us` (login: `user`, `uh`, optional `mfa`; response `k`,
@@ -144,10 +208,10 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 - **Status:** planned (branch: -).
 - **Milestone:** M2.
-- **Blocker:** T-103, T-104.
+- **Blocker:** T-103, T-104, T-122.
 - **Scope:** `src/client/mod.rs`, `src/client/session.rs`, `src/model/mod.rs`,
   `src/model/auth.rs`, `src/lib.rs` (exports for client/model), tests. Owns
-  version bump 0.0.6.
+  version bump 0.0.8.
 - **Acceptance:**
   - `AuthInfos` / `LogonSessionToken` types redact `Debug`, zeroize owned
     secrets, and clear `Display`; derivation selects v2 when prelogin `v ==
@@ -175,7 +239,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Blocker:** T-104, T-105.
 - **Scope:** `src/client/account.rs`, `src/client/mod.rs`,
   `src/model/account.rs`, `src/model/mod.rs`, tests. Owns version bump
-  0.0.7.
+  0.0.9.
 - **Acceptance:**
   - `account_info()` sends `uq` and returns `AccountInfo` with total/used
     quota and typed storage metrics per node id (`bytes`, `files`,
@@ -197,7 +261,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Blocker:** T-101.
 - **Scope:** `src/protocol/nodes.rs`, `src/protocol/mod.rs`,
   `src/model/node.rs`, `src/model/mod.rs`, module tests. Owns version bump
-  0.0.8.
+  0.0.10.
 - **Acceptance:**
   - Raw node DTO deserializes `{f, ok}` with fields `h`, `t`, `p`, `u`, `a`,
     `k`, `ts`, `s`, `fa`, `sk`, `su`, and maps type ints to
@@ -222,7 +286,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Milestone:** M3.
 - **Blocker:** T-103, T-105.
 - **Scope:** `src/protocol/keys.rs`, `src/protocol/mod.rs`,
-  `src/client/keys.rs`, `src/client/mod.rs`, tests. Owns version bump 0.0.9.
+  `src/client/keys.rs`, `src/client/mod.rs`, tests. Owns version bump 0.0.11.
 - **Acceptance:**
   - Load via `{"a":"ug","v":1}` handles missing attribute (legacy state),
     versioned `{av, v}` JSON, container decode with `KeysAttribute::parse`,
@@ -248,7 +312,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Milestone:** M3.
 - **Blocker:** T-103, T-105, T-107, T-108.
 - **Scope:** `src/client/nodes.rs`, `src/client/mod.rs`, `src/model/mod.rs`
-  (tree helpers if needed), tests. Owns version bump 0.0.10.
+  (tree helpers if needed), tests. Owns version bump 0.0.12.
 - **Acceptance:**
   - `nodes()` sends `f` with `c:1`, decodes `{f, ok}` using account master
     key and cached share keys, merges `ok` and `^!keys` share keys (with
@@ -273,7 +337,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Blocker:** T-109.
 - **Scope:** `src/protocol/mutations.rs`, `src/protocol/mod.rs`,
   `src/client/mutations.rs`, `src/client/mod.rs`, tests. Owns version bump
-  0.0.11.
+  0.0.13.
 - **Acceptance:**
   - `create_folder(name, parent)` validates non-empty name and parent not a
     file/public node before any request; generates a random 16-byte node
@@ -296,7 +360,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Milestone:** M3.
 - **Blocker:** T-110.
 - **Scope:** `src/client/mutations.rs`, `src/client/mod.rs`,
-  `src/protocol/mutations.rs`, tests. Owns version bump 0.0.12.
+  `src/protocol/mutations.rs`, tests. Owns version bump 0.0.14.
 - **Acceptance:**
   - `move_node(node, destination)` validates source is file/directory and
     destination is not a file, sends `m` `{n, t}`, returns refreshed node.
@@ -316,7 +380,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Blocker:** T-103, T-105, T-107, T-109.
 - **Scope:** `src/model/link.rs`, `src/model/mod.rs`,
   `src/protocol/links.rs`, `src/protocol/mod.rs`, `src/client/links.rs`,
-  `src/client/mod.rs`, tests. Owns version bump 0.0.13.
+  `src/client/mod.rs`, tests. Owns version bump 0.0.15.
 - **Acceptance:**
   - `PublicLink` parser accepts new `/file/<id>#<key>` and
     `/folder/<id>#<key>` URLs (any host/base web URL) and legacy fragment
@@ -340,7 +404,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Milestone:** M4.
 - **Blocker:** T-108, T-109, T-112.
 - **Scope:** `src/protocol/links.rs`, `src/client/links.rs`,
-  `src/client/mod.rs`, tests. Owns version bump 0.0.14.
+  `src/client/mod.rs`, tests. Owns version bump 0.0.16.
 - **Acceptance:**
   - Folder `download_link` ensures an export share: legacy accounts (no
     `^!keys`) send `s2` with encrypted `ok`/`ha`, `s:[{r:0,u:"EXP"}]` and
@@ -367,7 +431,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Blocker:** T-103, T-105, T-107, T-109, T-112.
 - **Scope:** `src/client/download.rs`, `src/client/mod.rs`,
   `src/transport/mod.rs`, `src/transport/http.rs` (streaming GET),
-  tests. Owns version bump 0.0.15.
+  tests. Owns version bump 0.0.17.
 - **Acceptance:**
   - `download_to_file`, `download_to_writer` (AsyncWrite) and stream/bytes
     variant work for owned nodes (`g` with `n`), public nodes (query `n` =
@@ -394,7 +458,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Scope:** `src/client/upload.rs`, `src/client/mod.rs`,
   `src/protocol/transfer.rs`, `src/protocol/mod.rs`, `src/transport/mod.rs`,
   `src/transport/http.rs` (raw upload POST), tests. Owns version bump
-  0.0.16.
+  0.0.18.
 - **Acceptance:**
   - `upload_file(path, parent)` and `upload_bytes(name, bytes, parent,
     modification_date)` validate parent not a file/public node and session
@@ -425,7 +489,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Scope:** `src/client/attributes.rs`, `src/client/mod.rs`,
   `src/protocol/nodes.rs` (request/response DTO if placed there),
   `src/transport/mod.rs`, `src/transport/http.rs` (raw POST returning
-  bytes), tests. Owns version bump 0.0.17.
+  bytes), tests. Owns version bump 0.0.19.
 - **Acceptance:**
   - `download_file_attribute(node, kind)` returns `Ok(None)` when the node
     has no attribute of that type; validates node is a file and session is
@@ -446,11 +510,11 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 - **Status:** planned (branch: -).
 - **Milestone:** M5.
-- **Blocker:** T-101..T-116.
+- **Blocker:** T-101..T-116, T-121, T-122.
 - **Scope:** `src/client/mod.rs`, `src/lib.rs`, `src/model/mod.rs`,
   `src/error.rs`, `src/options.rs`, `docs/DECISIONS.md` (only if a new
   contract decision is required; supervisor co-owns), tests and doc examples.
-  Owns version bump 0.0.18.
+  Owns version bump 0.0.20.
 - **Acceptance:**
   - `MegaClient` facade constructible from `ClientOptions` (and injectable
     HTTP client for tests) exposes every parity-table method: auth infos,
