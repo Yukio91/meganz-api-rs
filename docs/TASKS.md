@@ -26,7 +26,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-101 | M1 | Protocol envelope and error decoding | done | - |
 | T-102 | M1 | Hashcash challenge parser and solver | done | T-101 |
 | T-121 | M1 | Retry policy classification | done | T-102 |
-| T-103 | M1 | HTTP API transport core | planned | T-101, T-102, T-121 |
+| T-103 | M1 | HTTP API transport core | in-progress | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | planned | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
@@ -54,7 +54,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-103 - HTTP API transport core
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/http-transport-core).
 - **Milestone:** M1.
 - **Blocker:** T-101, T-102, T-121.
 - **Scope:** `src/transport/mod.rs`, `src/transport/http.rs`,
