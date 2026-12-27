@@ -28,7 +28,7 @@ impl HashcashChallenge {
     /// token is decoded with the tolerant MEGA base64 decoder; at least 48
     /// bytes are required and the first 48 are used.
     pub fn parse(challenge: &str) -> Result<Self, Error> {
-        let mut parts = challenge.trim().splitn(4, ':');
+        let mut parts = challenge.trim().split(':');
         let version = parts
             .next()
             .ok_or_else(|| Error::InvalidInput("invalid hashcash challenge".to_owned()))?;
@@ -188,6 +188,16 @@ mod tests {
     }
 
     #[test]
+    fn parse_ignores_param_and_extra_fields() {
+        let (token, token_string) = test_token();
+        let challenge = format!("1:7::{token_string}:future-field");
+        let parsed = HashcashChallenge::parse(&challenge).expect("valid challenge");
+        assert_eq!(parsed.easiness(), 7);
+        assert_eq!(parsed.token_string(), token_string);
+        assert_eq!(parsed.token(), &token);
+    }
+
+    #[test]
     fn parse_uses_only_first_48_token_bytes() {
         let mut bytes = vec![0x11u8; 60];
         bytes[..48].fill(0x22);
@@ -228,6 +238,7 @@ mod tests {
         assert_eq!(threshold(65), 3072);
         assert_eq!(threshold(128), 131_072);
         assert_eq!(threshold(511), 127u64 << 52);
+        assert_eq!(threshold(512), 1u64 << 59);
         assert_eq!(threshold(575), u64::MAX);
         assert_eq!(threshold(u32::MAX), u64::MAX);
     }
