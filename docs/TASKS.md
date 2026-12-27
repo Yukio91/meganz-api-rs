@@ -24,7 +24,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-001 | M0 | Crate foundation and crypto layer | done | - |
 | T-002 | M0 | Workflow canon, project skill, board and quality gate | done | T-001 |
 | T-101 | M1 | Protocol envelope and error decoding | done | - |
-| T-102 | M1 | Hashcash challenge parser and solver | planned | T-101 |
+| T-102 | M1 | Hashcash challenge parser and solver | in-progress | T-101 |
 | T-121 | M1 | Retry policy classification | planned | T-102 |
 | T-103 | M1 | HTTP API transport core | planned | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | planned | T-102, T-103, T-121 |
@@ -54,7 +54,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-102 - Hashcash challenge parser and solver
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/hashcash-solver).
 - **Milestone:** M1.
 - **Blocker:** T-101.
 - **Scope:** `src/transport/mod.rs` (create), `src/transport/hashcash.rs`,
