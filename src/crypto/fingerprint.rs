@@ -53,8 +53,7 @@ pub fn fingerprint_crcs_from_reader<R: Read + Seek>(
     if length <= CRC_SIZE as u64 {
         // Tiny file: copy verbatim, NUL padded to 16 bytes.
         let mut buf = [0u8; CRC_SIZE];
-        let read = read_exact_at(reader, 0, &mut buf[..length as usize])?;
-        let _ = read;
+        read_exact_at(reader, 0, &mut buf[..length as usize])?;
         result.copy_from_slice(&buf);
         return Ok(result);
     }
@@ -168,7 +167,7 @@ mod tests {
             .collect();
         let fp = fingerprint_crcs(&data).expect("fingerprint");
 
-        let blocks = MAX_FULL / (SAMPLE_BLOCK_SIZE as u64 * 4) as u64;
+        let blocks = MAX_FULL / (SAMPLE_BLOCK_SIZE as u64 * CRC_ARRAY_LENGTH as u64);
         assert_eq!(blocks, 32);
         let mut expected = [0u8; 16];
         for i in 0..4u64 {

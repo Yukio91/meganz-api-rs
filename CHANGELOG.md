@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to `meganz-api-rs` are documented in this file. The format
+follows Keep a Changelog and the project uses semantic versioning.
+
+## 0.0.1 - 2026-12-27
+
+- Initial cryptography layer: AES key wrapping and attributes, password
+  derivation v1/v2, file cipher with MetaMac, RSA private key handling, file
+  fingerprints and `^!keys` attributes.
+- Renamed the crate to `meganz-api-rs` and flattened the repository layout.
+- Added the AgentCanon-based workflow, project skill, role cards, task board
+  and quality gate.

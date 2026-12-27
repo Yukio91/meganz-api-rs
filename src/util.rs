@@ -38,7 +38,7 @@ pub fn base64_decode(data: &str) -> Result<Vec<u8>, Error> {
 /// multiple of four bytes.
 pub fn password_bytes(password: &str) -> Vec<u8> {
     let units: Vec<u16> = password.encode_utf16().collect();
-    let mut out = vec![0u8; ((units.len() + 3) / 4) * 4];
+    let mut out = vec![0u8; units.len().div_ceil(4) * 4];
     for (i, unit) in units.iter().enumerate() {
         out[i] = (*unit & 0xff) as u8;
     }
@@ -52,7 +52,7 @@ pub fn read_mpi(data: &[u8]) -> Result<(&[u8], &[u8]), Error> {
         return Err(Error::Crypto("truncated MPI number".to_owned()));
     }
     let bits = usize::from(data[0]) * 256 + usize::from(data[1]);
-    let len = (bits + 7) / 8;
+    let len = bits.div_ceil(8);
     let rest = &data[2..];
     if rest.len() < len {
         return Err(Error::Crypto("truncated MPI value".to_owned()));

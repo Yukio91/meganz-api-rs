@@ -1,0 +1,203 @@
+# Decisions
+
+Accepted decisions that bind future tasks. A contract change requires a new
+entry referencing the superseded one and updates to code, tests and canon in
+the same change series. Read this file before changing a public contract,
+wire format or workflow rule.
+
+| ID | Title | Status |
+|---|---|---|
+| D-001 | Standalone crate identity and layout | accepted |
+| D-002 | Parity scope and staging | accepted |
+| D-003 | Crypto primitives and compatibility | accepted |
+| D-004 | Async stack, cancellation and timeouts | accepted |
+| D-005 | Error model and redaction | accepted |
+| D-006 | Auth, MFA code and session secrets | accepted |
+| D-007 | Public link session requirement | accepted |
+| D-008 | Workflow, worktrees and protected files | accepted |
+| D-009 | Versioning and changelog | accepted |
+| D-010 | Out of scope for 0.1.0 | accepted |
+| D-011 | Repository git identity and GitHub account | accepted |
+| D-012 | Crate and repository name | accepted |
+
+## D-001 - Standalone crate identity and layout
+
+- **Status:** accepted (2026-12-27)
+- **Context:** The MEGA client was previously prototyped as a workspace crate
+  named `megaz` inside a larger folder, alongside a C# account checker.
+- **Decision:** Publish the client as the standalone crate `meganz-api-rs`
+  (Rust import name `meganz_api_rs`; name finalized by D-012) in its own git
+  repository at the repository root, with no workspace members. It is an
+  independent protocol implementation whose feature set follows the
+  MIT-licensed C# `MegaApiClient`; `LICENSE` keeps the upstream copyright and
+  attribution. The account checker is a separate downstream repository and is
+  not built from this crate.
+- **Consequences:** No dependency on the unmaintained `mega` crate. Checker
+  concerns (SQLite, TOTP secret storage, scheduling) never enter this crate.
+
+## D-002 - Parity scope and staging
+
+- **Status:** accepted (2026-12-27)
+- **Context:** `MegaApiClient` exposes synchronous/async C# methods over a
+  stateful client. A line-by-line port would carry C# exceptions, events and
+  blocking constructs into Rust.
+- **Decision:** Deliver behavior parity in stages: M0 cryptography (done),
+  M1 protocol/transport, M2 auth and account info, M3 node tree and CRUD,
+  M4 public links and transfers, M5 facade, integration, docs and release.
+  Mirror `MegaApiClient` validation, wire fields, crypto rules and flow
+  outcomes; expose idiomatic async Rust methods returning `Result` with typed
+  errors. Method names in the parity table are targets finalized in T-117.
+  Export share (`s2`) is included because folder download links need it;
+  general contact/user sharing management is not part of 0.1.0.
+- **Consequences:** Task order follows the board; a missing feature means a
+  new board task, not an ad-hoc addition during another task.
+
+## D-003 - Crypto primitives and compatibility
+
+- **Status:** accepted (2026-12-27)
+- **Context:** The C# client carries a custom `BigInteger` and hand-written
+  crypto wrappers.
+- **Decision:** Use maintained RustCrypto crates (`aes`, `aes-gcm`, `hkdf`,
+  `hmac`, `pbkdf2`, `sha2`), `num-bigint` for RSA arithmetic, and the
+  existing `src/crypto/` implementation as the compatibility baseline.
+  Preserve MEGA formats exactly (AES-ECB block key wrapping, AES-CBC zero-IV
+  attributes, MEGA file cipher and MetaMac, fingerprint sampling, v1/v2
+  password derivation, `^!keys` layout). Never add a home-grown bignum.
+- **Consequences:** Format changes require a new decision and golden-vector
+  tests; golden vectors never come from real accounts.
+
+## D-004 - Async stack, cancellation and timeouts
+
+- **Status:** accepted (2026-12-27)
+- **Decision:** Use `tokio` and `reqwest` with `rustls`. Every public async
+  I/O method accepts `&tokio_util::sync::CancellationToken` and propagates it
+  to transport and streaming loops. `tokio-util` is added to `Cargo.toml` by
+  the first task that needs it (T-102). The HTTP transport owns a configured
+  request timeout and bounded retry/hashcash attempts; T-103 adds timeout
+  fields to `ClientOptions` with documented defaults. CPU-heavy hashcash
+  mining runs through the blocking pool with cancellation checks. No blocking
+  calls in async tasks and no fire-and-forget tasks. SQLite (`rusqlite`) is
+  for the downstream checker only.
+- **Consequences:** A missing cancellation path is a review blocker. Timeouts
+  and attempt limits are configurable but always bounded.
+
+## D-005 - Error model and redaction
+
+- **Status:** accepted (2026-12-27)
+- **Decision:** Keep the typed `Error` enum; MEGA API errors preserve their
+  numeric code and name via `Error::Api { code, name }`. Library code forbids
+  `unsafe`, `unwrap`, `expect`, `panic!`, `todo!`, `unimplemented!` and
+  `unreachable!`; return typed errors. Transport HTTP failures are mapped to
+  a sanitized `Error::Transport` (kind plus static/redacted detail) in T-103,
+  replacing `Error::Http(reqwest::Error)` so URLs, query strings (which carry
+  `sid`) and response bodies never enter `Display`, `Debug` or logs.
+- **Consequences:** T-103 explicitly owns `src/error.rs` and updates tests.
+  Errors and tracing events never include secrets or raw response bodies.
+
+## D-006 - Auth, MFA code and session secrets
+
+- **Status:** accepted (2026-12-27)
+- **Decision:** The `mfa` login field is the current one-time code, not the
+  TOTP shared secret; TOTP secret storage and code generation belong to the
+  consumer (the checker). `AuthInfos` holds email, login hash, password key
+  and optional MFA code; `LogonSessionToken` holds session id and master key.
+  Both redact `Debug` and zeroize owned secret material. v2 derivation is
+  selected when prelogin reports version 2 with a non-empty salt; version 1
+  otherwise for version 1; other versions return `Error::Unsupported`.
+  Missing MFA surfaces the API code `-26` unchanged.
+- **Consequences:** No TOTP crate in `meganz-api-rs`. Secret-bearing types are
+  tested for redaction.
+
+## D-007 - Public link session requirement
+
+- **Status:** accepted (2026-12-27)
+- **Decision:** Public link operations (link resolution, download by URI,
+  link export) require an active session, authenticated or anonymous,
+  matching `MegaApiClient`'s `EnsureLoggedIn` behavior. Link-only consumers
+  call `login_anonymous()` first. A logged-out call returns
+  `Error::NotLoggedIn` before any request.
+- **Consequences:** Tests cover the not-logged-in error and the anonymous
+  flow.
+
+## D-008 - Workflow, worktrees and protected files
+
+- **Status:** accepted (2026-12-27)
+- **Context:** Multi-agent work needs one queue, isolated branches and
+  conflict protection for shared contract files.
+- **Decision:** Follow AgentCanon with three roles (supervisor, developer,
+  reviewer), `develop` as integration branch and `main` as release branch.
+  The supervisor slices tasks in `docs/TASKS.md` before work starts; work
+  happens only on `feat/<slug>` branches in worktrees created by
+  `scripts/new-worktree.ps1` from `develop`. Board flow is `planned` ->
+  `in-progress` -> `review` -> `done` with claim and close commits; closed
+  detail sections move verbatim to `docs/TASKS-ARCHIVE.md`. Protected files
+  are supervisor-only unless listed explicitly in `<git-dir>/agent-scope.txt`
+  for a task; `scripts/gate.ps1` enforces this and prints `GATE PASSED`.
+  `-AllowProtected` is supervisor-only for integrated checks. Reviews are
+  capped at two rounds, then escalated. Human approval is required to merge
+  unless the operator explicitly enables multi-agent supervisor mode.
+- **Consequences:** No direct commits to `main`/`develop` after the bootstrap
+  exception recorded in TASKS-ARCHIVE. Machine-local paths never enter
+  repository text or scope files (scope files stay untracked in git dir).
+
+## D-009 - Versioning and changelog
+
+- **Status:** accepted (2026-12-27)
+- **Decision:** Stay on `0.0.x` during pre-release (bootstrap is `0.0.1`).
+  Every app-changing task bumps the patch version assigned by the supervisor
+  in `Cargo.toml` and adds the matching top section in `CHANGELOG.md`;
+  docs-only and tests-only tasks do neither. M5 release readiness sets
+  `0.1.0`, keeps Keep a Changelog format, and prepares the repository for
+  GitHub and crates.io. Tagging, pushing and `cargo publish` are human-owned
+  steps.
+- **Consequences:** Version bumps are bookkeeping, not separate feature tasks.
+
+## D-010 - Out of scope for 0.1.0
+
+- **Status:** accepted (2026-12-27)
+- **Decision:** 0.1.0 excludes account registration, payments/billing,
+  contact/user sharing management, MFA secret storage and TOTP generation,
+  browser/SSO/web-session handling, resumable uploads, and uploads from
+  non-seekable streams (file path and in-memory bytes entry points only).
+- **Consequences:** Requests for these become new decision records and tasks
+  after 0.1.0.
+
+## D-011 - Repository git identity and GitHub account
+
+- **Status:** accepted (2026-12-27)
+- **Context:** The workstation serves two GitHub accounts and has a global
+  git identity that does not belong to this project. The project is published
+  under the GitHub account `Yukio91` (numeric user id `20688341`); the other
+  account, `ZettaTrade`, has user id `343847928`.
+- **Decision:** Commits in this repository use the repository-local identity
+  `Yukio91 <20688341+Yukio91@users.noreply.github.com>` and the repository
+  config sets `credential.https://github.com.username = Yukio91` so pushes
+  select the right account. GitHub attributes a noreply commit email by its
+  numeric id prefix, so the id must be Yukio91's own; `343847928` belongs to
+  ZettaTrade and must never be used. The global git config is never changed by
+  project tooling or agents; linked worktrees inherit the repository-local
+  config. Both bootstrap commits were rewritten to this identity before the
+  first push and again after the stale noreply id misattributed them.
+- **Consequences:** Never commit under the machine's global git identity or
+  override author/committer per command. The repository name and URL are
+  recorded in D-012; remaining crates.io metadata stays in Q-001.
+
+## D-012 - Crate and repository name
+
+- **Status:** accepted (2026-12-27)
+- **Context:** The initial name `meganz-rs` mirrors the official MEGA GitHub
+  organization (`meganz`) and the `-rs` suffix used by official Rust projects,
+  so an unofficial client could be mistaken for an official one. The neutral
+  alternative `mega-api-rs` does not say which service the API belongs to.
+  `meganz-api-rs` and `meganz-sdk-rs` were both unclaimed on crates.io and
+  GitHub; `-api-` describes the crate's scope better than `-sdk-` and reads
+  less like an official product.
+- **Decision:** The crate name is `meganz-api-rs` with Rust import name
+  `meganz_api_rs`; the GitHub repository is `Yukio91/meganz-api-rs`
+  (`https://github.com/Yukio91/meganz-api-rs`) and the local repository
+  directory is `meganz-api-rs`. This supersedes the name in D-001. README and
+  package metadata state that the project is unofficial and not affiliated
+  with or endorsed by MEGA. The M0 bootstrap commit was rewritten to the final
+  name before the first push.
+- **Consequences:** Worktrees are named `meganz-api-rs-<slug>`. Publication
+  stays human-gated; crates.io author metadata remains open in Q-001.

@@ -2,7 +2,7 @@
 
 use thiserror::Error;
 
-/// MEGA API result codes used by `megaz`.
+/// MEGA API result codes used by `meganz-api-rs`.
 pub mod api_code {
     pub const OK: i32 = 0;
     pub const INTERNAL_ERROR: i32 = -1;
@@ -65,7 +65,7 @@ pub fn api_code_name(code: i32) -> &'static str {
     }
 }
 
-/// Errors returned by `megaz`.
+/// Errors returned by `meganz-api-rs`.
 #[derive(Debug, Error)]
 pub enum Error {
     /// The MEGA API returned an error code.

@@ -20,6 +20,9 @@ pub enum CipherMode {
     Decrypt,
 }
 
+/// Split parts of a 32-byte full file key: `(file_key, iv, meta_mac)`.
+pub type FileKeyParts = ([u8; 16], [u8; 8], [u8; 8]);
+
 /// Returns the start offsets of every cipher chunk for a file of `size` bytes.
 pub fn chunk_positions(size: u64) -> Vec<u64> {
     let mut positions = vec![0u64];
@@ -86,7 +89,7 @@ pub fn build_full_key(file_key: &[u8; 16], iv: &[u8; 8], meta_mac: &[u8; 8]) -> 
 }
 
 /// Splits a 32-byte full file key into `(file_key, iv, meta_mac)`.
-pub fn split_full_key(full_key: &[u8]) -> Result<([u8; 16], [u8; 8], [u8; 8]), Error> {
+pub fn split_full_key(full_key: &[u8]) -> Result<FileKeyParts, Error> {
     if full_key.len() != 32 {
         return Err(Error::Crypto(format!(
             "invalid file key length {}; expected 32",
@@ -438,19 +441,11 @@ mod tests {
         encrypted[100] ^= 1;
         let mut cipher =
             FileCipher::decrypt(key, iv, encrypted.len() as u64, meta).expect("decrypt");
-        let mut result = cipher.update(&encrypted).expect("update");
-        let finish = cipher.finish();
-        // The corruption is first detected by the MetaMac check in finish().
-        assert!(result.len() <= encrypted.len());
-        result.extend(finish.unwrap_or_default());
-        assert!(matches!(
-            FileCipher::decrypt(key, iv, encrypted.len() as u64, meta)
-                .expect("decrypt")
-                .update(&encrypted)
-                .and_then(|_| Err::<(), _>(Error::ChecksumMismatch))
-                .and_then(|_| Ok(())),
-            Err(Error::ChecksumMismatch)
-        ));
+        let result = cipher.update(&encrypted).expect("update");
+        // The flipped ciphertext byte only corrupts the plaintext; corruption
+        // is detected by the MetaMac check in finish().
+        assert_eq!(result.len(), 1000 - 8);
+        assert!(matches!(cipher.finish(), Err(Error::ChecksumMismatch)));
     }
 
     #[test]

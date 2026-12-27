@@ -19,7 +19,8 @@ pub const DEFAULT_CHUNKS_PACK_SIZE: i64 = 1024 * 1024;
 /// Maximum number of hashcash tokens submitted for a single API request.
 pub const DEFAULT_MAX_HASHCASH_ATTEMPTS: u32 = 3;
 
-/// Configuration of a [`crate::MegaClient`].
+/// Configuration of the MEGA client (the `MegaClient` facade lands in the
+/// protocol/client milestone).
 #[derive(Debug, Clone)]
 pub struct ClientOptions {
     /// Application key sent as the `ak` query parameter.
