@@ -3,6 +3,11 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.2 - 2026-12-27
+
+- Added the transport-independent MEGA API request/response envelope codecs
+  and API error decoding (`protocol` module).
+
 ## 0.0.1 - 2026-12-27
 
 - Initial cryptography layer: AES key wrapping and attributes, password

@@ -23,7 +23,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 |---|---|---|---|---|
 | T-001 | M0 | Crate foundation and crypto layer | done | - |
 | T-002 | M0 | Workflow canon, project skill, board and quality gate | done | T-001 |
-| T-101 | M1 | Protocol envelope and error decoding | planned | - |
+| T-101 | M1 | Protocol envelope and error decoding | done | - |
 | T-102 | M1 | Hashcash solver and retry policy | planned | T-101 |
 | T-103 | M1 | HTTP API transport with retries and hashcash | planned | T-101, T-102 |
 | T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
@@ -49,29 +49,6 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M1 - Protocol core and transport
-
-### T-101 - Protocol envelope and error decoding
-
-- **Status:** planned (branch: -).
-- **Milestone:** M1.
-- **Blocker:** -.
-- **Scope:** `src/protocol/mod.rs`, `src/protocol/envelope.rs`, `src/lib.rs`
-  (add `pub mod protocol;` only), module tests. No transport or reqwest.
-  Owns version bump 0.0.2 (supervisor confirms the exact number).
-- **Acceptance:**
-  - A request value serializes to a single-element JSON array
-    `[{"a":"<action>", ...fields}]`; absent optional fields are omitted.
-  - A response decoder accepts success payloads `[{"...": ...}]`, array
-    errors `[<code>]` and scalar errors `<code>`, mapping nonzero codes to
-    `Error::Api { code, name }` with the code preserved.
-  - Empty/null responses map to retryable `-3` semantics at the transport
-    layer or a typed envelope outcome; malformed JSON, non-array objects and
-    unexpected shapes return `Error::UnexpectedResponse` without echoing raw
-    response bodies.
-  - Unit tests cover success object, empty array, array error, scalar error,
-    null/empty body, invalid JSON and no raw-body leakage in error text.
-- **Notes:** pure JSON layer only; see `references/protocol.md` envelope
-  rules. Keep request/response value types small and reusable by later DTOs.
 
 ### T-102 - Hashcash solver and retry policy
 

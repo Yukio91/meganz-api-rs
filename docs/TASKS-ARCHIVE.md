@@ -50,3 +50,26 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   - `develop` branch exists at the bootstrap tip; no M1 work started.
 - **Notes:** bootstrap-only exception to the feature-branch workflow; later
   changes follow `docs/TASKS.md`.
+
+### T-101 - Protocol envelope and error decoding
+
+- **Status:** done. Canon: commits `df231fb` and `8f7969e` on `feat/protocol-envelope`; 13 new envelope tests, 46 total; gate `GATE PASSED`.
+- **Milestone:** M1.
+- **Blocker:** -.
+- **Scope:** `src/protocol/mod.rs`, `src/protocol/envelope.rs`, `src/lib.rs`
+  (add `pub mod protocol;` only), module tests. No transport or reqwest.
+  Owns version bump 0.0.2 (supervisor confirms the exact number).
+- **Acceptance:**
+  - A request value serializes to a single-element JSON array
+    `[{"a":"<action>", ...fields}]`; absent optional fields are omitted.
+  - A response decoder accepts success payloads `[{"...": ...}]`, array
+    errors `[<code>]` and scalar errors `<code>`, mapping nonzero codes to
+    `Error::Api { code, name }` with the code preserved.
+  - Empty/null responses map to retryable `-3` semantics at the transport
+    layer or a typed envelope outcome; malformed JSON, non-array objects and
+    unexpected shapes return `Error::UnexpectedResponse` without echoing raw
+    response bodies.
+  - Unit tests cover success object, empty array, array error, scalar error,
+    null/empty body, invalid JSON and no raw-body leakage in error text.
+- **Notes:** pure JSON layer only; see `references/protocol.md` envelope
+  rules. Keep request/response value types small and reusable by later DTOs.

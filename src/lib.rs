@@ -10,6 +10,7 @@
 pub mod crypto;
 pub mod error;
 pub mod options;
+pub mod protocol;
 pub mod util;
 
 pub use error::{api_code, api_code_name, Error};
