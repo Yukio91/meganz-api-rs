@@ -23,7 +23,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 |---|---|---|---|---|
 | T-001 | M0 | Crate foundation and crypto layer | done | - |
 | T-002 | M0 | Workflow canon, project skill, board and quality gate | done | T-001 |
-| T-101 | M1 | Protocol envelope and error decoding | in-progress | - |
+| T-101 | M1 | Protocol envelope and error decoding | review | - |
 | T-102 | M1 | Hashcash solver and retry policy | planned | T-101 |
 | T-103 | M1 | HTTP API transport with retries and hashcash | planned | T-101, T-102 |
 | T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
@@ -52,7 +52,7 @@ T-001 and T-002 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-101 - Protocol envelope and error decoding
 
-- **Status:** in-progress (branch: feat/protocol-envelope).
+- **Status:** review (branch: feat/protocol-envelope).
 - **Milestone:** M1.
 - **Blocker:** -.
 - **Scope:** `src/protocol/mod.rs`, `src/protocol/envelope.rs`, `src/lib.rs`
