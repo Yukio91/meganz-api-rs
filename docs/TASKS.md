@@ -31,7 +31,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-104 | M2 | Auth and account protocol DTOs | done | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | done | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | done | T-104, T-105 |
-| T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
+| T-107 | M3 | Node DTOs and key/attribute decoding | in-progress | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | planned | T-103, T-105, T-107, T-108 |
 | T-110 | M3 | Folder creation and rename | planned | T-109 |
@@ -63,7 +63,7 @@ T-104, T-105 and T-106 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-107 - Node DTOs and key/attribute decoding
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/node-dtos).
 - **Milestone:** M3.
 - **Blocker:** T-101.
 - **Scope:** `src/protocol/nodes.rs`, `src/protocol/mod.rs`,
