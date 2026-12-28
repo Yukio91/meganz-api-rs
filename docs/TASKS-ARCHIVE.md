@@ -339,6 +339,31 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     `NotLoggedIn` guard.
 - **Notes:** reuse node refresh helper from T-110 if present.
 
+### T-112 - Public link parsing, file link export and resolution
+
+- **Status:** done. Canon: commit `04d075b` on `feat/public-links`; 15 new tests, 220 total; gate `GATE PASSED`; version 0.0.15.
+- **Milestone:** M4.
+- **Blocker:** T-103, T-105, T-107, T-109.
+- **Scope:** `src/model/link.rs`, `src/model/mod.rs`,
+  `src/protocol/links.rs`, `src/protocol/mod.rs`, `src/client/links.rs`,
+  `src/client/mod.rs`, tests. Owns version bump 0.0.15.
+- **Acceptance:**
+  - `PublicLink` parser accepts new `/file/<id>#<key>` and
+    `/folder/<id>#<key>` URLs (any host/base web URL) and legacy fragment
+    forms `#!<id>!<key>` / `#F!<id>!<key>`; decodes key with tolerant MEGA
+    base64; rejects missing/empty id/key or bad base64 with
+    `Error::InvalidUri`; `Debug` redacts key bytes.
+  - `download_link(file_node)` sends `l` `{n:id}` and returns
+    `<web_base_url>/file/<handle>#<base64url(full_key)>`; folder nodes are
+    rejected until T-113 (or delegated there).
+  - `node_from_link(file_link)` sends `g` `{g:1, p:id}`, decrypts `at`
+    attributes/file attributes with the link key, returns a public node with
+    type File, size, id, attributes and key parts; requires an active
+    session per D-007; folder links rejected with `InvalidInput`.
+  - Table-driven parser tests, mock request assertions, roundtrip export and
+    secret redaction tests; no real links.
+- **Notes:** download by URI is implemented in T-114 using this link type.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

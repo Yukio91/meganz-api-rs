@@ -36,7 +36,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-109 | M3 | Node tree assembly and node queries | done | T-103, T-105, T-107, T-108 |
 | T-110 | M3 | Folder creation and rename | done | T-109 |
 | T-111 | M3 | Move and delete (trash and permanent) | done | T-110 |
-| T-112 | M4 | Public link parsing, file link export and resolution | planned | T-103, T-105, T-107, T-109 |
+| T-112 | M4 | Public link parsing, file link export and resolution | done | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | planned | T-108, T-109, T-112 |
 | T-114 | M4 | Streaming download with checksum verification | planned | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | planned | T-103, T-105, T-107 |
@@ -66,30 +66,7 @@ T-107, T-108, T-109, T-110 and T-111 are completed and archived in
 
 ## M4 - Links and transfers
 
-### T-112 - Public link parsing, file link export and resolution
-
-- **Status:** planned (branch: -).
-- **Milestone:** M4.
-- **Blocker:** T-103, T-105, T-107, T-109.
-- **Scope:** `src/model/link.rs`, `src/model/mod.rs`,
-  `src/protocol/links.rs`, `src/protocol/mod.rs`, `src/client/links.rs`,
-  `src/client/mod.rs`, tests. Owns version bump 0.0.15.
-- **Acceptance:**
-  - `PublicLink` parser accepts new `/file/<id>#<key>` and
-    `/folder/<id>#<key>` URLs (any host/base web URL) and legacy fragment
-    forms `#!<id>!<key>` / `#F!<id>!<key>`; decodes key with tolerant MEGA
-    base64; rejects missing/empty id/key or bad base64 with
-    `Error::InvalidUri`; `Debug` redacts key bytes.
-  - `download_link(file_node)` sends `l` `{n:id}` and returns
-    `<web_base_url>/file/<handle>#<base64url(full_key)>`; folder nodes are
-    rejected until T-113 (or delegated there).
-  - `node_from_link(file_link)` sends `g` `{g:1, p:id}`, decrypts `at`
-    attributes/file attributes with the link key, returns a public node with
-    type File, size, id, attributes and key parts; requires an active
-    session per D-007; folder links rejected with `InvalidInput`.
-  - Table-driven parser tests, mock request assertions, roundtrip export and
-    secret redaction tests; no real links.
-- **Notes:** download by URI is implemented in T-114 using this link type.
+T-112 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-113 - Folder export share and folder link resolution
 
