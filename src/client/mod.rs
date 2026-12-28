@@ -13,6 +13,8 @@ mod mutations;
 mod nodes;
 mod session;
 
+pub use links::PublicNode;
+
 use std::fmt;
 use std::sync::{Mutex, MutexGuard};
 

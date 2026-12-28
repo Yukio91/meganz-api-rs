@@ -37,7 +37,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-110 | M3 | Folder creation and rename | done | T-109 |
 | T-111 | M3 | Move and delete (trash and permanent) | done | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | done | T-103, T-105, T-107, T-109 |
-| T-113 | M4 | Folder export share and folder link resolution | planned | T-108, T-109, T-112 |
+| T-113 | M4 | Folder export share and folder link resolution | done | T-108, T-109, T-112 |
 | T-114 | M4 | Streaming download with checksum verification | planned | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | planned | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | planned | T-103, T-105, T-107 |
@@ -66,33 +66,7 @@ T-107, T-108, T-109, T-110 and T-111 are completed and archived in
 
 ## M4 - Links and transfers
 
-T-112 is completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-113 - Folder export share and folder link resolution
-
-- **Status:** planned (branch: -).
-- **Milestone:** M4.
-- **Blocker:** T-108, T-109, T-112.
-- **Scope:** `src/protocol/links.rs`, `src/client/links.rs`,
-  `src/client/mod.rs`, tests. Owns version bump 0.0.16.
-- **Acceptance:**
-  - Folder `download_link` ensures an export share: legacy accounts (no
-    `^!keys`) send `s2` with encrypted `ok`/`ha`, `s:[{r:0,u:"EXP"}]` and
-    recursive `cr` share data (node + descendants, full keys encrypted with
-    share key), then re-fetch nodes to read the resulting share key;
-    migrated accounts add/find the share key in `^!keys` (trusted flag, new
-    random 16-byte key when missing), send `s2` with base64 16-zero-byte
-    `ok`/`ha` and omit `cr` when `IN_USE`, then set `IN_USE` after success.
-  - Folder link URL uses `<web>/folder/<handle>#<base64url(share_key)>`.
-  - `nodes_from_link(folder_link)` sends `f` with query `n=<shareId>` and
-    body `{c:1, r:1}`, decodes nodes using link key and root-node handle,
-    returns public nodes with types normalized (root -> Root) and share id
-    attached; rejects file links and requires session.
-  - Loopback mock tests for legacy and migrated export, recursive `cr`
-    shape, `-8` retry path through the keys service, and folder link node
-    decoding.
-- **Notes:** `s2` and `cr` formats are in `references/endpoints.md`; verify
-  synthetic encrypted keys roundtrip in tests.
+T-112 and T-113 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-114 - Streaming download with checksum verification
 

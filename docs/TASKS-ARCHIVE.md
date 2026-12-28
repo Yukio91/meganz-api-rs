@@ -364,6 +364,32 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     secret redaction tests; no real links.
 - **Notes:** download by URI is implemented in T-114 using this link type.
 
+### T-113 - Folder export share and folder link resolution
+
+- **Status:** done. Canon: commit `8ee1b44` on `feat/folder-links`; 24 new tests, 244 total; gate `GATE PASSED`; version 0.0.16.
+- **Milestone:** M4.
+- **Blocker:** T-108, T-109, T-112.
+- **Scope:** `src/protocol/links.rs`, `src/client/links.rs`,
+  `src/client/keys.rs`, `src/client/mod.rs`, tests. Owns version bump 0.0.16.
+- **Acceptance:**
+  - Folder `download_link` ensures an export share: legacy accounts (no
+    `^!keys`) send `s2` with encrypted `ok`/`ha`, `s:[{r:0,u:"EXP"}]` and
+    recursive `cr` share data (node + descendants, full keys encrypted with
+    share key), then re-fetch nodes to read the resulting share key;
+    migrated accounts add/find the share key in `^!keys` (trusted flag, new
+    random 16-byte key when missing), send `s2` with base64 16-zero-byte
+    `ok`/`ha` and omit `cr` when `IN_USE`, then set `IN_USE` after success.
+  - Folder link URL uses `<web>/folder/<handle>#<base64url(share_key)>`.
+  - `nodes_from_link(folder_link)` sends `f` with query `n=<shareId>` and
+    body `{c:1, r:1}`, decodes nodes using link key and root-node handle,
+    returns public nodes with types normalized (root -> Root) and share id
+    attached; rejects file links and requires session.
+  - Loopback mock tests for legacy and migrated export, recursive `cr`
+    shape, `-8` retry path through the keys service, and folder link node
+    decoding.
+- **Notes:** `s2` and `cr` formats are in `references/endpoints.md`; verify
+  synthetic encrypted keys roundtrip in tests.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
