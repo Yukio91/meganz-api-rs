@@ -17,6 +17,27 @@ authoritative if this reference and the rules disagree.
   acceptance criteria, decisions and canon; verdict `APPROVE`,
   `CHANGES_REQUESTED`, or `HUMAN_REVIEW_REQUIRED`; max 2 rounds per task.
 
+## Local model workers
+
+- Use the local Rust coder model (`ollama/rust-coder:latest`) for delegated
+  work. Never switch to a cloud/default subagent model on your own: cloud
+  models spend operator tokens and require explicit operator approval.
+- Before dispatch confirm Ollama lists the model and probe native tool-call
+  support through the same API path the harness uses. `ollama show` listing
+  `tools` does not prove the harness executes tool calls; tool JSON returned
+  in message text instead of structured `tool_calls` means draft-only mode.
+- Draft-only mode is normal for this project: ask the local model for a
+  bounded file, function or test draft, then apply, edit, test and commit it
+  in the task worktree yourself. Do not dispatch it as an autonomous subagent
+  when it cannot call tools.
+- After every subagent return inspect `git status --short` and
+  `git log --oneline -3` in its worktree before the next move. A completion
+  with an empty diff or a text-JSON reply is a failed dispatch, not delivered
+  work; reconcile it as a draft and never re-dispatch the same task on a
+  cloud model without operator approval.
+- Keep at most one local-model subagent in flight, with one small scoped task
+  per dispatch and compact context.
+
 ## Starting a task
 
 1. Task row in `docs/TASKS.md` has state `planned`, its dependencies

@@ -1,9 +1,11 @@
 //! High-level MEGA client facade.
 //!
-//! [`MegaClient`] owns the HTTP transport and the mutable session state.
-//! Session lifecycle operations live in the private `session` module.
+//! [`MegaClient`] owns the HTTP transport, the mutable session state and the
+//! cached `^!keys` user attribute state. Session lifecycle operations live in
+//! the private `session` module and `^!keys` operations in `keys`.
 
 mod account;
+mod keys;
 mod session;
 
 use std::fmt;
@@ -26,6 +28,10 @@ use crate::transport::HttpTransport;
 pub struct MegaClient {
     transport: HttpTransport,
     session: Mutex<session::SessionState>,
+    keys: Mutex<keys::KeysCache>,
+    // Serializes ^!keys updates; consumed by T-113.
+    #[allow(dead_code)]
+    keys_update: AsyncMutex<()>,
     lifecycle: AsyncMutex<()>,
 }
 
@@ -43,12 +49,20 @@ impl MegaClient {
         Self {
             transport,
             session: Mutex::new(session::SessionState::new()),
+            keys: Mutex::new(keys::KeysCache::new()),
+            keys_update: AsyncMutex::new(()),
             lifecycle: AsyncMutex::new(()),
         }
     }
 
     fn session_lock(&self) -> MutexGuard<'_, session::SessionState> {
         self.session
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn keys_lock(&self) -> MutexGuard<'_, keys::KeysCache> {
+        self.keys
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -100,9 +114,11 @@ impl MegaClient {
 impl fmt::Debug for MegaClient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let session = self.session_lock();
+        let keys = self.keys_lock();
         f.debug_struct("MegaClient")
             .field("transport", &self.transport)
             .field("session", &*session)
+            .field("keys", &*keys)
             .finish()
     }
 }
