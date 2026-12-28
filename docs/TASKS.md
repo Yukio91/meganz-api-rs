@@ -38,7 +38,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-111 | M3 | Move and delete (trash and permanent) | done | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | done | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | done | T-108, T-109, T-112 |
-| T-114 | M4 | Streaming download with checksum verification | in-progress | T-103, T-105, T-107, T-109, T-112 |
+| T-114 | M4 | Streaming download with checksum verification | done | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | planned | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | planned | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
@@ -66,33 +66,7 @@ T-107, T-108, T-109, T-110 and T-111 are completed and archived in
 
 ## M4 - Links and transfers
 
-T-112 and T-113 are completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-114 - Streaming download with checksum verification
-
-- **Status:** in-progress (branch: feat/download-streaming).
-- **Milestone:** M4.
-- **Blocker:** T-103, T-105, T-107, T-109, T-112.
-- **Scope:** `src/client/download.rs`, `src/client/mod.rs`,
-  `src/transport/mod.rs`, `src/transport/http.rs` (streaming GET),
-  tests. Owns version bump 0.0.17.
-- **Acceptance:**
-  - `download_to_file`, `download_to_writer` (AsyncWrite) and stream/bytes
-    variant work for owned nodes (`g` with `n`), public nodes (query `n` =
-    share id) and public file links (`g` with `p`); validate node type File
-    and session before requests.
-  - Download URL response `{g, s}` drives `FileCipher::decrypt` streaming
-    with bounded buffers; EOF verifies MetaMac and returns
-    `Error::ChecksumMismatch` on mismatch; cancellation returns
-    `Error::Cancelled`.
-  - `download_to_file` writes a sibling temporary file and atomically renames
-    on success; on checksum, transport, timeout or cancellation failure the
-    destination is untouched and the temporary file is removed.
-  - Loopback mock tests serve encrypted synthetic payloads crossing the
-    128 KiB chunk boundaries, corrupt checksum, slow/mid-stream cancel
-    cases; assert exact decrypted bytes and no partial output file.
-- **Notes:** streaming GET errors sanitized per D-005; never log file
-  content or keys.
+T-112, T-113 and T-114 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-115 - Chunked upload and node creation
 
