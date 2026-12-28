@@ -244,6 +244,34 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   (T-108/T-109). Attribute/file-attribute crypto uses existing `crypto`
   helpers; no new crypto formats.
 
+### T-108 - `^!keys` load/update service and share-key cache
+
+- **Status:** done. Canon: commits `913cbbb` and `4d22041` on `feat/keys-service`; 21 new tests, 175 total; gate `GATE PASSED`; version 0.0.11.
+- **Milestone:** M3.
+- **Blocker:** T-103, T-105.
+- **Scope:** `src/protocol/keys.rs`, `src/protocol/mod.rs`,
+  `src/client/keys.rs`, `src/client/mod.rs`, `src/client/session.rs`, tests.
+  Owns version bump 0.0.11.
+- **Acceptance:**
+  - Load via `{"a":"ug","v":1}` handles missing attribute (legacy state),
+    versioned `{av, v}` JSON, container decode with `KeysAttribute::parse`,
+    caches version/container/generation/share keys and ignores generations
+    older than the cached one; decrypt/parse failure degrades gracefully
+    without failing login.
+  - Update helper takes a mutation closure, copies the parsed attribute,
+    applies the mutation, increments generation, serializes, sends
+    `{"a":"upv","^!keys":[<container b64>, <previous version>]}` and stores
+    the returned version only on success.
+  - On API error `-8`, reload and re-apply the mutation on the fresh
+    attribute, up to 5 attempts, then return the error; failed updates never
+    mutate the cache;
+  - Loopback mock tests cover legacy/missing attribute, normal load, older
+    generation ignored, successful update, one or more `-8` retries,
+    exhausted retries, and redacted logging of share keys;
+  - Successful logout clears cached `^!keys` state.
+- **Notes:** crypto container logic already exists in
+  `src/crypto/keys_attribute.rs`; do not change its layout.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
