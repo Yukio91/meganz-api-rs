@@ -56,10 +56,11 @@ pub fn encode_request<T: Serialize>(request: &T) -> Result<String, Error> {
 
 /// Decodes a MEGA API response body into its JSON payload.
 ///
-/// A success response `[{"...": ...}]` or `[[...]]` returns the first element.
-/// Array errors `[<code>]` and scalar errors `<code>` become [`Error::Api`]
-/// with the numeric code preserved. Empty or whitespace-only bodies and JSON
-/// `null` map to the retryable `-3` API error.
+/// A success response whose single-element array holds an object, array or
+/// string payload (for example `[{"v":1}]`, `[[...]]` or `["<handle>"]`)
+/// returns that first element. Array errors `[<code>]` and scalar errors
+/// `<code>` become [`Error::Api`] with the numeric code preserved. Empty or
+/// whitespace-only bodies and JSON `null` map to the retryable `-3` API error.
 ///
 /// Malformed JSON, non-array top-level values, empty or multi-element arrays,
 /// zero or out-of-range codes and unexpected payload types return
@@ -88,7 +89,7 @@ pub fn decode_response(body: &[u8]) -> Result<Value, Error> {
             }
             match items.remove(0) {
                 Value::Number(number) => Err(code_error(&number)),
-                payload @ (Value::Object(_) | Value::Array(_)) => Ok(payload),
+                payload @ (Value::Object(_) | Value::Array(_) | Value::String(_)) => Ok(payload),
                 _ => Err(Error::UnexpectedResponse(
                     "unexpected response payload".to_owned(),
                 )),
@@ -242,12 +243,17 @@ mod tests {
     }
 
     #[test]
+    fn string_payload_is_accepted() {
+        let payload = decode_response(br#"["user-handle"]"#).expect("string payload");
+        assert_eq!(payload, json!("user-handle"));
+    }
+
+    #[test]
     fn unexpected_payload_types_are_unexpected() {
         for body in [
             b"[null]".as_slice(),
             b"[true]".as_slice(),
             b"[1.5]".as_slice(),
-            br#"["text"]"#.as_slice(),
             b"true".as_slice(),
             br#""text""#.as_slice(),
         ] {

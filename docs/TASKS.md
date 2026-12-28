@@ -29,7 +29,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-103 | M1 | HTTP API transport core | done | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | done | T-101 |
-| T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
+| T-105 | M2 | Session lifecycle and credential derivation | done | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | planned | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
@@ -57,35 +57,7 @@ T-101, T-102, T-103, T-121 and T-122 are completed and archived in
 
 ## M2 - Session and account
 
-T-104 is completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-105 - Session lifecycle and credential derivation
-
-- **Status:** planned (branch: -).
-- **Milestone:** M2.
-- **Blocker:** T-103, T-104, T-122.
-- **Scope:** `src/client/mod.rs`, `src/client/session.rs`, `src/model/mod.rs`,
-  `src/model/auth.rs`, `src/lib.rs` (exports for client/model), tests. Owns
-  version bump 0.0.8.
-- **Acceptance:**
-  - `AuthInfos` / `LogonSessionToken` types redact `Debug`, zeroize owned
-    secrets, and clear `Display`; derivation selects v2 when prelogin `v ==
-    2` with non-empty salt, v1 for `v == 1`, `Unsupported` otherwise.
-  - Login flow: prelogin -> login request with `uh` and optional `mfa` code
-    -> decrypt `k` with password key -> decrypt/parse `privk` -> RSA-decrypt
-    `csid` -> 43-byte base64url session id; state committed only on complete
-    success.
-  - `login_with_token` restores without network; `login_anonymous` performs
-    `up` + `us` and marks the session anonymous; `logout` sends `sml` only
-    for authenticated sessions and clears all session/key/cache state;
-    `recovery_key` returns base64url master key only for authenticated
-    sessions; `AlreadyLoggedIn`/`NotLoggedIn` guards enforced.
-  - Loopback mock tests cover v1 and v2 derivation (with fixed synthetic
-    vectors), MFA code transmission, wrong-credential API error, anonymous
-    login, token restore, logout and guards; tests assert secrets absent
-    from `Debug`/errors.
-- **Notes:** TOTP generation is not included (D-006). Session wiring exposes
-  what T-106/T-109/T-113 need.
+T-104 and T-105 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-106 - Account information and session history
 
