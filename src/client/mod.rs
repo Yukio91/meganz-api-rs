@@ -3,11 +3,12 @@
 //! [`MegaClient`] owns the HTTP transport, the mutable session state, the
 //! cached `^!keys` user attribute state and cached node state. Session
 //! lifecycle operations live in the private `session` module, `^!keys`
-//! operations in `keys`, node queries in `nodes` and node mutations in
-//! `mutations`.
+//! operations in `keys`, node queries in `nodes`, node mutations in
+//! `mutations` and public link operations in `links`.
 
 mod account;
 mod keys;
+mod links;
 mod mutations;
 mod nodes;
 mod session;
@@ -20,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::error::Error;
-use crate::options::ClientOptions;
+use crate::options::{ClientOptions, DEFAULT_WEB_BASE_URL};
 use crate::protocol::ApiRequest;
 use crate::transport::HttpTransport;
 
@@ -31,6 +32,7 @@ use crate::transport::HttpTransport;
 /// existing [`HttpTransport`] with [`MegaClient::with_transport`].
 pub struct MegaClient {
     transport: HttpTransport,
+    web_base_url: String,
     session: Mutex<session::SessionState>,
     keys: Mutex<keys::KeysCache>,
     nodes: Mutex<nodes::NodeCache>,
@@ -43,16 +45,21 @@ pub struct MegaClient {
 impl MegaClient {
     /// Builds a client and its HTTP transport from `options`.
     pub fn new(options: ClientOptions) -> Result<Self, Error> {
-        Ok(Self::with_transport(HttpTransport::new(options)?))
+        let web_base_url = options.web_base_url.clone();
+        let mut client = Self::with_transport(HttpTransport::new(options)?);
+        client.web_base_url = web_base_url;
+        Ok(client)
     }
 
     /// Builds a client around an existing transport.
     ///
     /// This is useful for tests and callers that configure a custom HTTP
-    /// client.
+    /// client. Public link export uses [`DEFAULT_WEB_BASE_URL`] unless the
+    /// client was built with [`MegaClient::new`] and custom options.
     pub fn with_transport(transport: HttpTransport) -> Self {
         Self {
             transport,
+            web_base_url: DEFAULT_WEB_BASE_URL.to_owned(),
             session: Mutex::new(session::SessionState::new()),
             keys: Mutex::new(keys::KeysCache::new()),
             nodes: Mutex::new(nodes::NodeCache::new()),

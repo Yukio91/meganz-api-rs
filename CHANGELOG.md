@@ -3,6 +3,19 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.15 - 2026-12-28
+
+- Added `PublicLink` and `PublicLinkKind` parsing `/file/` and `/folder/`
+  share URLs on any web base URL plus legacy `#!`/`#F!` fragments, with
+  tolerant base64 key decoding, redacted `Debug`, zeroized keys and
+  `Error::InvalidUri` rejections.
+- Added `GetDownloadLinkRequest`, `GetDownloadUrlRequest` and
+  `DownloadUrlResponse` protocol DTOs for `l` and `g` wire shapes.
+- Added `MegaClient::download_link` for file link export and
+  `MegaClient::node_from_link` to resolve file links into public nodes with
+  decrypted attributes, file attributes and key parts, plus offline loopback
+  tests, validation guards, anonymous-session flow and secret redaction.
+
 ## 0.0.14 - 2026-12-28
 
 - Added `MoveNodeRequest` and `DeleteNodeRequest` protocol DTOs for `m` and
