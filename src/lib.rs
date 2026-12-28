@@ -4,15 +4,19 @@
 //! MEGA's web client and SDK, following the feature set of the
 //! `MegaApiClient` C# library.
 //!
-//! The current milestone provides the cryptography layer; the protocol,
-//! transport and high-level client are tracked on the project task board.
+//! The crate provides the cryptography layer, protocol DTOs, HTTP transport
+//! and the session lifecycle client.
 
+pub mod client;
 pub mod crypto;
 pub mod error;
+pub mod model;
 pub mod options;
 pub mod protocol;
 pub mod transport;
 pub mod util;
 
+pub use client::MegaClient;
 pub use error::{api_code, api_code_name, Error, TransportErrorKind};
+pub use model::{AuthInfos, LogonSessionToken};
 pub use options::ClientOptions;

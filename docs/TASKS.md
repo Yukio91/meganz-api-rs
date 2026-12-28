@@ -65,8 +65,8 @@ T-104 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 - **Milestone:** M2.
 - **Blocker:** T-103, T-104, T-122.
 - **Scope:** `src/client/mod.rs`, `src/client/session.rs`, `src/model/mod.rs`,
-  `src/model/auth.rs`, `src/lib.rs` (exports for client/model), tests. Owns
-  version bump 0.0.8.
+  `src/model/auth.rs`, `src/protocol/envelope.rs` (string payloads for `up`),
+  `src/lib.rs` (exports for client/model), tests. Owns version bump 0.0.8.
 - **Acceptance:**
   - `AuthInfos` / `LogonSessionToken` types redact `Debug`, zeroize owned
     secrets, and clear `Display`; derivation selects v2 when prelogin `v ==
