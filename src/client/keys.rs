@@ -748,25 +748,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn load_keys_handles_missing_and_null_attribute_as_legacy() {
-        let server =
-            MockServer::start(vec![http_json("[{}]"), http_json(r#"[{"^!keys":null}]"#)]).await;
+    async fn load_keys_handles_missing_and_empty_attribute_as_legacy() {
+        let server = MockServer::start(vec![
+            http_json("[{}]"),
+            http_json(r#"[{"^!keys":null}]"#),
+            http_json(r#"[{"^!keys":""}]"#),
+            http_json(r#"[{"^!keys":{}}]"#),
+        ])
+        .await;
         let client = restored_client(&server);
         let cancel = CancellationToken::new();
 
-        client.load_keys(&cancel).await.expect("legacy load 1");
-        assert!(client.keys_are_legacy());
-        assert_eq!(client.keys_generation(), None);
-        assert!(client.cached_share_keys().is_empty());
-        assert!(client.keys_lock().loaded);
-
-        client.load_keys(&cancel).await.expect("legacy load 2");
-        assert!(client.keys_are_legacy());
-        assert_eq!(client.keys_generation(), None);
-        assert!(client.cached_share_keys().is_empty());
+        for index in 1..=4 {
+            client
+                .load_keys(&cancel)
+                .await
+                .unwrap_or_else(|error| panic!("legacy load {index}: {error}"));
+            assert!(client.keys_are_legacy());
+            assert_eq!(client.keys_generation(), None);
+            assert!(client.cached_share_keys().is_empty());
+            assert!(client.keys_lock().loaded);
+        }
 
         let requests = server.requests().await;
-        assert_eq!(requests.len(), 2);
+        assert_eq!(requests.len(), 4);
         for request in &requests {
             assert_eq!(request.method, "POST");
             assert_eq!(request.path, "/cs");
@@ -876,6 +881,7 @@ mod tests {
             .load_keys(&cancel)
             .await
             .expect("unreadable degrades");
+        assert!(client.is_logged_in());
         assert!(!client.keys_are_legacy());
         assert_eq!(client.keys_generation(), None);
         assert!(client.cached_share_keys().is_empty());

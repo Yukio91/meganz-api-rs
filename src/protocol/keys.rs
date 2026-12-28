@@ -41,9 +41,20 @@ impl From<UserKeysRequest> for ApiRequest {
 /// Response of the `^!keys` fetch request (`ug`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UserKeysResponse {
-    /// The `^!keys` attribute; absent or `null` marks a legacy account.
+    /// The `^!keys` attribute; absent, `null` or empty marks a legacy account.
     #[serde(rename = "^!keys", default)]
     pub user_keys: Option<UserKeysAttribute>,
+}
+
+fn parse_user_keys_field(
+    value: Option<serde_json::Value>,
+) -> Result<Option<UserKeysAttribute>, serde_json::Error> {
+    match value {
+        None => Ok(None),
+        Some(serde_json::Value::Object(ref object)) if object.is_empty() => Ok(None),
+        Some(serde_json::Value::String(ref text)) if text.is_empty() => Ok(None),
+        Some(value) => serde_json::from_value(value).map(Some),
+    }
 }
 
 impl<'de> Deserialize<'de> for UserKeysResponse {
@@ -70,7 +81,9 @@ impl<'de> Deserialize<'de> for UserKeysResponse {
                         if user_keys.is_some() {
                             return Err(de::Error::duplicate_field("^!keys"));
                         }
-                        user_keys = Some(map.next_value()?);
+                        user_keys = Some(
+                            parse_user_keys_field(map.next_value()?).map_err(de::Error::custom)?,
+                        );
                     } else {
                         let _: IgnoredAny = map.next_value()?;
                     }
@@ -255,8 +268,13 @@ mod tests {
     }
 
     #[test]
-    fn user_keys_response_handles_missing_null_and_present_attribute() {
-        for payload in [json!({}), json!({"^!keys": null})] {
+    fn user_keys_response_handles_missing_null_empty_and_present_attribute() {
+        for payload in [
+            json!({}),
+            json!({"^!keys": null}),
+            json!({"^!keys": ""}),
+            json!({"^!keys": {}}),
+        ] {
             let response: UserKeysResponse =
                 serde_json::from_value(payload).expect("legacy response");
             assert_eq!(response.user_keys, None);
@@ -289,7 +307,6 @@ mod tests {
             json!("text"),
             json!({"^!keys": "not-an-object"}),
             json!({"^!keys": []}),
-            json!({"^!keys": {}}),
             json!({"^!keys": {"av": "container"}}),
             json!({"^!keys": {"v": "version"}}),
             json!({"^!keys": {"av": 1, "v": "version"}}),
