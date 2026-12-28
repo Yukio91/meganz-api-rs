@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use bytes::Bytes;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{Client, Url};
 use serde_json::Value;
@@ -40,19 +41,61 @@ enum AttemptOutcome {
     Hashcash(String),
 }
 
+/// A streaming GET response body returned by [`HttpTransport::get_stream`].
+///
+/// Chunks are read one at a time under the transport request timeout and the
+/// caller's cancellation token. Errors never expose the URL, headers or body.
+pub(crate) struct DownloadStream {
+    response: reqwest::Response,
+    timeout: Duration,
+}
+
+impl DownloadStream {
+    /// Reads the next body chunk, or `None` at end of stream.
+    ///
+    /// Each read is bounded by the transport request timeout; waiting longer
+    /// returns a sanitized timeout error. A cancelled token returns
+    /// [`Error::Cancelled`]. Body read failures map to sanitized transport
+    /// errors without exposing the response.
+    pub(crate) async fn next_chunk(
+        &mut self,
+        cancel: &CancellationToken,
+    ) -> Result<Option<Bytes>, Error> {
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let read = self.response.chunk();
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(Error::Cancelled),
+            result = tokio::time::timeout(self.timeout, read) => match result {
+                Ok(Ok(Some(chunk))) => Ok(Some(chunk)),
+                Ok(Ok(None)) => Ok(None),
+                Ok(Err(error)) => Err(map_reqwest_error(error)),
+                Err(_) => Err(Error::transport(
+                    TransportErrorKind::Timeout,
+                    "response read timed out",
+                )),
+            },
+        }
+    }
+}
+
 impl HttpTransport {
     /// Builds a transport from [`ClientOptions`].
     ///
-    /// The inner `reqwest` client is configured with the request and connect
-    /// timeouts from `options`, with each clamped to at least one millisecond.
-    /// Redirects are not followed so that every non-2xx status reaches the
-    /// status classifier unchanged. A `max_attempts` value of zero is treated
-    /// as one attempt.
+    /// The inner `reqwest` client is configured with the connect timeout from
+    /// `options`, clamped to at least one millisecond, and without a total
+    /// request deadline so streaming downloads are not capped by their overall
+    /// duration. Per-request deadlines are enforced by [`HttpTransport::execute`]
+    /// and the crate-private streaming GET helpers using `request_timeout_ms`
+    /// clamped to at least one millisecond. Redirects are
+    /// not followed so that every non-2xx status reaches the status classifier
+    /// or streaming download check unchanged. A `max_attempts` value of zero is
+    /// treated as one attempt.
     pub fn new(options: ClientOptions) -> Result<Self, Error> {
-        let request_timeout = Duration::from_millis(options.request_timeout_ms.max(1));
         let connect_timeout = Duration::from_millis(options.connect_timeout_ms.max(1));
         let client = Client::builder()
-            .timeout(request_timeout)
             .connect_timeout(connect_timeout)
             .redirect(reqwest::redirect::Policy::none())
             .build()
@@ -164,6 +207,69 @@ impl HttpTransport {
                     attempt = 0;
                 }
             }
+        }
+    }
+
+    /// Opens a streaming GET request for a resolved download URL.
+    ///
+    /// Only absolute `http` and `https` URLs with a host are accepted; any
+    /// other input returns a sanitized request error. The request is sent with
+    /// the transport client and redirects are not followed. Sending the
+    /// request and waiting for response headers is bounded by
+    /// [`ClientOptions::request_timeout_ms`] and cancellation; a 2xx response
+    /// is returned as a [`DownloadStream`] whose reads are individually
+    /// bounded by the same timeout. Non-2xx statuses return an
+    /// [`Error::Transport`] with [`TransportErrorKind::HttpStatus`]. Errors
+    /// never include the URL, query string, headers or response body.
+    pub(crate) async fn get_stream(
+        &self,
+        url: &str,
+        cancel: &CancellationToken,
+    ) -> Result<DownloadStream, Error> {
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let parsed = Url::parse(url)
+            .map_err(|_| Error::transport(TransportErrorKind::Request, "invalid download URL"))?;
+        if !matches!(parsed.scheme(), "http" | "https")
+            || !parsed.host_str().is_some_and(|host| !host.is_empty())
+        {
+            return Err(Error::transport(
+                TransportErrorKind::Request,
+                "invalid download URL",
+            ));
+        }
+
+        let open = async {
+            let response = self
+                .client
+                .get(parsed)
+                .send()
+                .await
+                .map_err(map_reqwest_error)?;
+            let status = response.status();
+            if !status.is_success() {
+                return Err(Error::transport(
+                    TransportErrorKind::HttpStatus(status.as_u16()),
+                    "unexpected HTTP status",
+                ));
+            }
+            Ok(DownloadStream {
+                response,
+                timeout: self.request_timeout,
+            })
+        };
+
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(Error::Cancelled),
+            result = tokio::time::timeout(self.request_timeout, open) => match result {
+                Ok(result) => result,
+                Err(_) => Err(Error::transport(
+                    TransportErrorKind::Timeout,
+                    "request timed out",
+                )),
+            },
         }
     }
 
@@ -1486,5 +1592,155 @@ mod tests {
             matches!(result, Err(Error::Cancelled)),
             "unexpected solver result: {result:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn get_stream_collects_body_and_rejects_bad_urls_and_cancellation() {
+        let body: Vec<u8> = (0..70_000u32).map(|index| (index % 251) as u8).collect();
+        let response = http_response(
+            "200 OK",
+            &[("Content-Type", "application/octet-stream")],
+            &body,
+        );
+        let (addr, server) = spawn_single_server(response).await;
+        let transport =
+            HttpTransport::with_client(options_for(addr), test_client()).expect("transport");
+        let cancel = CancellationToken::new();
+        let url = format!("http://{addr}/dl/body?part=1");
+        let mut stream = transport.get_stream(&url, &cancel).await.expect("stream");
+        let mut collected = Vec::new();
+        while let Some(chunk) = stream.next_chunk(&cancel).await.expect("chunk") {
+            assert!(!chunk.is_empty());
+            collected.extend_from_slice(&chunk);
+        }
+        assert_eq!(collected, body);
+
+        let request = server.await.expect("server task");
+        assert_eq!(request.method, "GET");
+        assert_eq!(request.target, "/dl/body?part=1");
+        assert!(request.body.is_empty());
+        assert!(request.header("sid").is_none());
+
+        for bad in [
+            "not a url",
+            "file:///synthetic/path",
+            "http://",
+            "http://:80/",
+        ] {
+            let error = transport
+                .get_stream(bad, &cancel)
+                .await
+                .err()
+                .expect("invalid URL must fail");
+            assert!(
+                matches!(
+                    error,
+                    Error::Transport {
+                        kind: TransportErrorKind::Request,
+                        detail
+                    } if detail == "invalid download URL"
+                ),
+                "unexpected error for {bad}: {error:?}"
+            );
+        }
+
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let never_url = format!("http://{addr}/dl/never");
+        let error = transport
+            .get_stream(&never_url, &cancelled)
+            .await
+            .err()
+            .expect("pre-cancelled stream must fail");
+        assert!(matches!(error, Error::Cancelled));
+    }
+
+    #[tokio::test]
+    async fn get_stream_status_errors_are_sanitized() {
+        let response = http_response(
+            "404 Not Found",
+            &[("X-Response-Secret", "HEADER_MARKER_GET")],
+            b"BODY_MARKER_GET",
+        );
+        let (addr, server) = spawn_single_server(response).await;
+        let transport =
+            HttpTransport::with_client(options_for(addr), test_client()).expect("transport");
+        let url = format!("http://{addr}/dl/missing?credential=URL_MARKER_GET");
+        let error = transport
+            .get_stream(&url, &CancellationToken::new())
+            .await
+            .err()
+            .expect("status error");
+        let _request = server.await.expect("server task");
+        match &error {
+            Error::Transport {
+                kind: TransportErrorKind::HttpStatus(404),
+                detail,
+            } => assert_eq!(*detail, "unexpected HTTP status"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        for text in [error.to_string(), format!("{error:?}")] {
+            for marker in [
+                "127.0.0.1",
+                "URL_MARKER_GET",
+                "HEADER_MARKER_GET",
+                "BODY_MARKER_GET",
+                "/dl/missing",
+            ] {
+                assert!(!text.contains(marker), "error leaked {marker}: {text}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn get_stream_read_timeout_returns_timeout_kind() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("loopback address");
+        let (release_tx, release_rx) = oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let request = read_request(&mut stream).await;
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 64\r\nConnection: close\r\n\r\npartial",
+                )
+                .await
+                .expect("write partial response");
+            stream.flush().await.expect("flush partial response");
+            let _ = release_rx.await;
+            drop(stream);
+            request
+        });
+        let options = ClientOptions {
+            request_timeout_ms: 300,
+            ..options_for(addr)
+        };
+        let transport = HttpTransport::with_client(options, test_client()).expect("transport");
+        let cancel = CancellationToken::new();
+        let url = format!("http://{addr}/dl/timeout");
+        let mut stream = transport.get_stream(&url, &cancel).await.expect("stream");
+        let error = loop {
+            match stream.next_chunk(&cancel).await {
+                Ok(Some(_)) => continue,
+                Ok(None) => panic!("unexpected end of stream"),
+                Err(error) => break error,
+            }
+        };
+        match error {
+            Error::Transport {
+                kind: TransportErrorKind::Timeout,
+                detail,
+            } => assert_eq!(detail, "response read timed out"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let _ = release_tx.send(());
+        let request = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("server bounded")
+            .expect("server task");
+        assert_eq!(request.method, "GET");
     }
 }

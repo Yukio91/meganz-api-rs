@@ -3,6 +3,24 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.17 - 2026-12-28
+
+- Added `MegaClient::download_to_file`, `MegaClient::download_to_writer` and
+  `MegaClient::download_to_bytes` with `DownloadTarget` for owned nodes,
+  public folder-share nodes and file links, resolving `g`, streaming through
+  `FileCipher::decrypt` with bounded buffers and verifying the MetaMac
+  (`Error::ChecksumMismatch` on mismatch).
+- `download_to_file` writes a sibling temporary file and atomically renames
+  it on success; checksum, transport, timeout or cancellation failures remove
+  the temporary file and leave the destination untouched.
+- Added crate-private streaming GET support to `HttpTransport` with
+  sanitized errors, cancellation, per-read timeouts and no total response
+  deadline, while API requests keep per-attempt timeouts.
+- Added offline loopback tests for payloads crossing 128 KiB chunks, slow
+  transfers outliving the request timeout, corrupt checksums, timeouts,
+  transport failures, mid-stream cancellation, pre-request validation and
+  redacted errors.
+
 ## 0.0.16 - 2026-12-28
 
 - Added folder link export to `MegaClient::download_link` for directory

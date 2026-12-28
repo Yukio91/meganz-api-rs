@@ -7,12 +7,14 @@
 //! `mutations` and public link operations in `links`.
 
 mod account;
+mod download;
 mod keys;
 mod links;
 mod mutations;
 mod nodes;
 mod session;
 
+pub use download::DownloadTarget;
 pub use links::PublicNode;
 
 use std::fmt;

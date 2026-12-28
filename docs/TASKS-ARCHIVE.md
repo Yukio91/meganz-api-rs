@@ -390,6 +390,32 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** `s2` and `cr` formats are in `references/endpoints.md`; verify
   synthetic encrypted keys roundtrip in tests.
 
+### T-114 - Streaming download with checksum verification
+
+- **Status:** done. Canon: commit `ea6ef13` on `feat/download-streaming`; 20 new tests, 264 total; gate `GATE PASSED`; version 0.0.17.
+- **Milestone:** M4.
+- **Blocker:** T-103, T-105, T-107, T-109, T-112.
+- **Scope:** `src/client/download.rs`, `src/client/mod.rs`,
+  `src/transport/mod.rs`, `src/transport/http.rs` (streaming GET),
+  tests. Owns version bump 0.0.17.
+- **Acceptance:**
+  - `download_to_file`, `download_to_writer` (AsyncWrite) and stream/bytes
+    variant work for owned nodes (`g` with `n`), public nodes (query `n` =
+    share id) and public file links (`g` with `p`); validate node type File
+    and session before requests.
+  - Download URL response `{g, s}` drives `FileCipher::decrypt` streaming
+    with bounded buffers; EOF verifies MetaMac and returns
+    `Error::ChecksumMismatch` on mismatch; cancellation returns
+    `Error::Cancelled`.
+  - `download_to_file` writes a sibling temporary file and atomically renames
+    on success; on checksum, transport, timeout or cancellation failure the
+    destination is untouched and the temporary file is removed.
+  - Loopback mock tests serve encrypted synthetic payloads crossing the
+    128 KiB chunk boundaries, corrupt checksum, slow/mid-stream cancel
+    cases; assert exact decrypted bytes and no partial output file.
+- **Notes:** streaming GET errors sanitized per D-005; never log file
+  content or keys.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
