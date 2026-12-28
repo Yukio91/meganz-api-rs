@@ -304,11 +304,11 @@ mod tests {
     #[test]
     fn test_temporary_session_response() {
         let resp = TemporarySessionResponse {
-            temporary_session_id: "fake-temp-session-id".to_string(),
+            temporary_session_id: "fake-tsid".to_string(),
         };
         assert_eq!(
             serde_json::to_string(&resp).unwrap(),
-            r#"{"tsid":"fake-temp-session-id"}"#
+            r#"{"tsid":"fake-tsid"}"#
         );
     }
 
