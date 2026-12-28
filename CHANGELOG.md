@@ -3,6 +3,17 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.10 - 2026-12-28
+
+- Added node list (`f`) protocol DTOs for `{f, ok}` responses, raw node
+  fields, node type code mapping and account/share request builders.
+- Added node key selection and decryption, attribute and file attribute
+  decoding, share-key map building from `ok`/`sk`, and unsupported-node
+  marking for empty, invalid or undecodable nodes.
+- Added the public `Node`, `NodeType`, `FileAttribute` and `FileAttributeType`
+  model types with redacted `Debug` output and zeroized names, fingerprints
+  and key material.
+
 ## 0.0.9 - 2026-12-28
 
 - Added `MegaClient::account_info` (`uq`) returning `AccountInfo` with total
