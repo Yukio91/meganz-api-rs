@@ -4,6 +4,16 @@
 //! response/error envelope. It performs no network I/O and keeps response
 //! bodies out of error messages.
 
+pub mod account;
+pub mod auth;
 pub mod envelope;
 
+pub use account::{
+    AccountInformationRequest, AccountInformationResponse, SessionHistoryRequest,
+    SessionHistoryResponse, SessionHistoryRow,
+};
+pub use auth::{
+    AnonymousLoginRequest, LoginRequest, LoginResponse, LogoutRequest, PreloginRequest,
+    PreloginResponse, TemporarySessionResponse,
+};
 pub use envelope::{decode_response, encode_request, ApiRequest};

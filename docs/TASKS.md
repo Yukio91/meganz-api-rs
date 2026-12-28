@@ -28,7 +28,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-121 | M1 | Retry policy classification | done | T-102 |
 | T-103 | M1 | HTTP API transport core | done | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
-| T-104 | M2 | Auth and account protocol DTOs | planned | T-101 |
+| T-104 | M2 | Auth and account protocol DTOs | done | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | planned | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
@@ -57,26 +57,7 @@ T-101, T-102, T-103, T-121 and T-122 are completed and archived in
 
 ## M2 - Session and account
 
-### T-104 - Auth and account protocol DTOs
-
-- **Status:** planned (branch: -).
-- **Milestone:** M2.
-- **Blocker:** T-101.
-- **Scope:** `src/protocol/auth.rs`, `src/protocol/account.rs`,
-  `src/protocol/mod.rs`, module tests. No client state or transport. Owns
-  version bump 0.0.7.
-- **Acceptance:**
-  - Serde DTOs with exact wire names for `us0` (prelogin: `user`; response
-    `v`, `s`), `us` (login: `user`, `uh`, optional `mfa`; response `k`,
-    `privk`, `csid`, optional `tsid`), `sml` logout, `up` anonymous login
-    (`k`, `ts`), `uq` account info (`strg`, `xfer`, `pro`; response `mstrg`,
-    `cstrg`, `cstrgn`), and `usl` session history (`x:1`; response rows).
-  - Optional fields are omitted on serialize when absent and tolerated on
-    deserialize where the reference allows them.
-  - Unit tests serialize requests to exact JSON objects and deserialize
-    synthetic fixtures, including missing-field and malformed-shape errors;
-    no real credentials.
-- **Notes:** DTOs stay data-only; decryption and state live in T-105/T-106.
+T-104 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-105 - Session lifecycle and credential derivation
 

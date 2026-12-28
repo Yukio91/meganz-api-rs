@@ -3,6 +3,12 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.7 - 2026-12-28
+
+- Added transport-independent auth and account protocol DTOs for prelogin,
+  login, logout, anonymous login, account information and session history,
+  with exact wire serde names and synthetic unit tests.
+
 ## 0.0.6 - 2026-12-27
 
 - Added `HttpTransport` retry loops for retryable API codes and `Server Too
