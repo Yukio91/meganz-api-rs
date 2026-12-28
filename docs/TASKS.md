@@ -29,7 +29,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-103 | M1 | HTTP API transport core | done | T-101, T-102, T-121 |
 | T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | done | T-101 |
-| T-105 | M2 | Session lifecycle and credential derivation | planned | T-103, T-104, T-122 |
+| T-105 | M2 | Session lifecycle and credential derivation | in-progress | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | planned | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
@@ -61,7 +61,7 @@ T-104 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-105 - Session lifecycle and credential derivation
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/session-lifecycle).
 - **Milestone:** M2.
 - **Blocker:** T-103, T-104, T-122.
 - **Scope:** `src/client/mod.rs`, `src/client/session.rs`, `src/model/mod.rs`,
