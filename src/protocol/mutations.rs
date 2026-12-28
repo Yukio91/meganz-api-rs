@@ -1,4 +1,5 @@
-//! Node mutation request DTOs for folder creation (`p`) and rename (`a`).
+//! Node mutation request DTOs for folder creation (`p`), rename (`a`), move
+//! (`m`) and permanent delete (`d`).
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -145,6 +146,76 @@ impl From<RenameRequest> for ApiRequest {
     }
 }
 
+/// Request to move a file or folder node (`m`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MoveNodeRequest {
+    #[serde(rename = "a")]
+    action: String,
+    #[serde(rename = "n")]
+    node_id: String,
+    #[serde(rename = "t")]
+    destination_id: String,
+}
+
+impl MoveNodeRequest {
+    /// Creates a move request for `node_id` under `destination_id`.
+    pub fn new(node_id: impl Into<String>, destination_id: impl Into<String>) -> Self {
+        Self {
+            action: "m".to_owned(),
+            node_id: node_id.into(),
+            destination_id: destination_id.into(),
+        }
+    }
+
+    /// Returns the source node handle (`n`).
+    pub fn node_id(&self) -> &str {
+        &self.node_id
+    }
+
+    /// Returns the destination parent handle (`t`).
+    pub fn destination_id(&self) -> &str {
+        &self.destination_id
+    }
+}
+
+impl From<MoveNodeRequest> for ApiRequest {
+    fn from(req: MoveNodeRequest) -> Self {
+        ApiRequest::new(req.action)
+            .field("n", req.node_id)
+            .field("t", req.destination_id)
+    }
+}
+
+/// Request to permanently delete a node (`d`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeleteNodeRequest {
+    #[serde(rename = "a")]
+    action: String,
+    #[serde(rename = "n")]
+    node_id: String,
+}
+
+impl DeleteNodeRequest {
+    /// Creates a permanent delete request for `node_id`.
+    pub fn new(node_id: impl Into<String>) -> Self {
+        Self {
+            action: "d".to_owned(),
+            node_id: node_id.into(),
+        }
+    }
+
+    /// Returns the node handle (`n`).
+    pub fn node_id(&self) -> &str {
+        &self.node_id
+    }
+}
+
+impl From<DeleteNodeRequest> for ApiRequest {
+    fn from(req: DeleteNodeRequest) -> Self {
+        ApiRequest::new(req.action).field("n", req.node_id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +266,52 @@ mod tests {
             "a": "a",
             "n": "NODE0001",
             "attr": "synthetic-attrs"
+        }]);
+        let encoded = encode_request(&request).expect("encode request");
+        let parsed: Value = serde_json::from_str(&encoded).expect("request JSON");
+        assert_eq!(parsed, expected);
+        assert_eq!(
+            serde_json::to_value(&request).expect("serialize request"),
+            expected[0]
+        );
+        assert_eq!(
+            serde_json::to_value(ApiRequest::from(request.clone())).expect("api request"),
+            expected[0]
+        );
+    }
+
+    #[test]
+    fn move_node_request_encodes_exact_wire_shape() {
+        let request = MoveNodeRequest::new("NODE0001", "DEST0001");
+        assert_eq!(request.node_id(), "NODE0001");
+        assert_eq!(request.destination_id(), "DEST0001");
+
+        let expected = json!([{
+            "a": "m",
+            "n": "NODE0001",
+            "t": "DEST0001"
+        }]);
+        let encoded = encode_request(&request).expect("encode request");
+        let parsed: Value = serde_json::from_str(&encoded).expect("request JSON");
+        assert_eq!(parsed, expected);
+        assert_eq!(
+            serde_json::to_value(&request).expect("serialize request"),
+            expected[0]
+        );
+        assert_eq!(
+            serde_json::to_value(ApiRequest::from(request.clone())).expect("api request"),
+            expected[0]
+        );
+    }
+
+    #[test]
+    fn delete_node_request_encodes_exact_wire_shape() {
+        let request = DeleteNodeRequest::new("NODE0001");
+        assert_eq!(request.node_id(), "NODE0001");
+
+        let expected = json!([{
+            "a": "d",
+            "n": "NODE0001"
         }]);
         let encoded = encode_request(&request).expect("encode request");
         let parsed: Value = serde_json::from_str(&encoded).expect("request JSON");
