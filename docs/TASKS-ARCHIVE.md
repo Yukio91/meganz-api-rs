@@ -149,6 +149,27 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   added by T-122. No high-level client state or DTOs beyond envelope;
   response DTO parsing stays in `protocol`.
 
+### T-104 - Auth and account protocol DTOs
+
+- **Status:** done. Canon: commits `ce1c8d2` and `3447983` on `feat/auth-account-dtos`; 21 new tests, 112 total; gate `GATE PASSED`; version 0.0.7.
+- **Milestone:** M2.
+- **Blocker:** T-101.
+- **Scope:** `src/protocol/auth.rs`, `src/protocol/account.rs`,
+  `src/protocol/mod.rs`, module tests. No client state or transport. Owns
+  version bump 0.0.7.
+- **Acceptance:**
+  - Serde DTOs with exact wire names for `us0` (prelogin: `user`; response
+    `v`, `s`), `us` (login: `user`, `uh`, optional `mfa`; response `k`,
+    `privk`, `csid`, optional `tsid`), `sml` logout, `up` anonymous login
+    (`k`, `ts`), `uq` account info (`strg`, `xfer`, `pro`; response `mstrg`,
+    `cstrg`, `cstrgn`), and `usl` session history (`x:1`; response rows).
+  - Optional fields are omitted on serialize when absent and tolerated on
+    deserialize where the reference allows them.
+  - Unit tests serialize requests to exact JSON objects and deserialize
+    synthetic fixtures, including missing-field and malformed-shape errors;
+    no real credentials.
+- **Notes:** DTOs stay data-only; decryption and state live in T-105/T-106.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
