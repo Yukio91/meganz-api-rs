@@ -198,6 +198,26 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** TOTP generation is not included (D-006). Session wiring exposes
   what T-106/T-109/T-113 need.
 
+### T-106 - Account information and session history
+
+- **Status:** done. Canon: commit `9291c89` on `feat/account-info-session`; 8 new tests, 136 total; gate `GATE PASSED`; version 0.0.9.
+- **Milestone:** M2.
+- **Blocker:** T-104, T-105.
+- **Scope:** `src/client/account.rs`, `src/client/mod.rs`,
+  `src/model/account.rs`, `src/model/mod.rs`, tests. Owns version bump
+  0.0.9.
+- **Acceptance:**
+  - `account_info()` sends `uq` and returns `AccountInfo` with total/used
+    quota and typed storage metrics per node id (`bytes`, `files`,
+    `folders`), matching `references/protocol.md`.
+  - `session_history()` sends `usl` with `x:1` and returns typed session
+    entries with timestamps (Unix seconds), client, IP, country, status
+    flags `CURRENT`/`ACTIVE`/`EXPIRED` per reference rules; malformed rows
+    return `Error::UnexpectedResponse`.
+  - `SessionInfo` `Debug` redacts session id; validation of missing fields
+    covered; loopback mock tests for both requests and fixture parsing.
+- **Notes:** no extra endpoints (no session termination).
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

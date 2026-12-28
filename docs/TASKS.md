@@ -30,7 +30,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | done | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | done | T-103, T-104, T-122 |
-| T-106 | M2 | Account information and session history | in-progress | T-104, T-105 |
+| T-106 | M2 | Account information and session history | done | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | planned | T-103, T-105, T-107, T-108 |
@@ -57,27 +57,7 @@ T-101, T-102, T-103, T-121 and T-122 are completed and archived in
 
 ## M2 - Session and account
 
-T-104 and T-105 are completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-106 - Account information and session history
-
-- **Status:** in-progress (branch: feat/account-info-session).
-- **Milestone:** M2.
-- **Blocker:** T-104, T-105.
-- **Scope:** `src/client/account.rs`, `src/client/mod.rs`,
-  `src/model/account.rs`, `src/model/mod.rs`, tests. Owns version bump
-  0.0.9.
-- **Acceptance:**
-  - `account_info()` sends `uq` and returns `AccountInfo` with total/used
-    quota and typed storage metrics per node id (`bytes`, `files`,
-    `folders`), matching `references/protocol.md`.
-  - `session_history()` sends `usl` with `x:1` and returns typed session
-    entries with timestamps (Unix seconds), client, IP, country, status
-    flags `CURRENT`/`ACTIVE`/`EXPIRED` per reference rules; malformed rows
-    return `Error::UnexpectedResponse`.
-  - `SessionInfo` `Debug` redacts session id; validation of missing fields
-    covered; loopback mock tests for both requests and fixture parsing.
-- **Notes:** no extra endpoints (no session termination).
+T-104, T-105 and T-106 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M3 - Node tree and mutations
 
