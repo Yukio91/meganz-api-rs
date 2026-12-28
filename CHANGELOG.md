@@ -3,6 +3,24 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.16 - 2026-12-28
+
+- Added folder link export to `MegaClient::download_link` for directory
+  nodes: legacy accounts send `s2` with encrypted `ok`/`ha` and recursive
+  `cr` share data then re-fetch nodes, while migrated `^!keys` accounts
+  add/find the share key, send zero-filled `ok`/`ha`, omit `cr` when the
+  key is already `IN_USE`, retry key updates after `-8` and mark `IN_USE`
+  after success.
+- Added `ShareData` and `ShareNodeRequest` protocol DTOs for the exact `cr`
+  and `s2` wire shapes with redacted `Debug`.
+- Added `MegaClient::nodes_from_link` and `PublicNode` to resolve folder
+  links with link-key and share-root-handle node decoding, root type
+  normalization and share id attachment, plus folder URL export as
+  `<web>/folder/<handle>#<base64url(share_key)>`.
+- Added offline loopback tests for legacy and migrated folder export,
+  recursive `cr` shape, `-8` retry through the keys service, folder link
+  node decoding, validation guards, cancellation and secret redaction.
+
 ## 0.0.15 - 2026-12-28
 
 - Added `PublicLink` and `PublicLinkKind` parsing `/file/` and `/folder/`

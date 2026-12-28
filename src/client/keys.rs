@@ -97,6 +97,13 @@ impl KeysCache {
         keys
     }
 
+    fn share_key(&self, node_id: &str) -> Option<([u8; 16], u8)> {
+        self.attribute
+            .as_ref()
+            .and_then(|attribute| attribute.share_key(node_id))
+            .map(|entry| (entry.key, entry.flags))
+    }
+
     fn snapshot(&self) -> KeysSnapshot {
         if !self.loaded {
             return KeysSnapshot::NotLoaded;
@@ -163,6 +170,15 @@ enum FetchedKeys {
     },
 }
 
+/// Fresh `^!keys` state used by folder export share flows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeysExportState {
+    /// Account has no `^!keys` attribute.
+    Legacy,
+    /// Account has a readable `^!keys` attribute.
+    Migrated,
+}
+
 #[allow(dead_code)] // ^!keys service is consumed by T-109 and T-113.
 impl MegaClient {
     async fn fetch_keys_attribute(&self, cancel: &CancellationToken) -> Result<FetchedKeys, Error> {
@@ -195,6 +211,38 @@ impl MegaClient {
         }
     }
 
+    fn apply_valid_keys_attribute(
+        &self,
+        version: String,
+        mut container: Vec<u8>,
+        mut attribute: KeysAttribute,
+    ) {
+        let generation = attribute.generation;
+        let share_key_count = attribute.share_keys.len();
+        {
+            let mut cache = self.keys_lock();
+            if cache.generation().is_some_and(|cached| generation < cached) {
+                drop(cache);
+                container.zeroize();
+                wipe_attribute(&mut attribute);
+                tracing::debug!(
+                    legacy = false,
+                    generation = generation,
+                    share_key_count = share_key_count,
+                    "ignored older ^!keys attribute"
+                );
+                return;
+            }
+            cache.replace(version, container, attribute);
+        }
+        tracing::debug!(
+            legacy = false,
+            generation = generation,
+            share_key_count = share_key_count,
+            "loaded ^!keys attribute"
+        );
+    }
+
     /// Loads the account `^!keys` attribute into the cache.
     ///
     /// A missing or `null` attribute marks the legacy state. Unreadable
@@ -221,34 +269,46 @@ impl MegaClient {
                 container,
                 attribute,
             } => {
-                let generation = attribute.generation;
-                let share_key_count = attribute.share_keys.len();
+                self.apply_valid_keys_attribute(version, container, attribute);
+                Ok(())
+            }
+        }
+    }
+
+    /// Loads the account `^!keys` attribute for an export share flow.
+    ///
+    /// Unlike [`MegaClient::load_keys`], a present but unreadable attribute
+    /// returns [`Error::Unsupported`] so migrated accounts are never treated as
+    /// legacy. Missing, `null` or empty attributes mark the legacy state;
+    /// readable attributes replace the cache unless an older generation is
+    /// already cached.
+    pub(crate) async fn load_keys_for_export(
+        &self,
+        cancel: &CancellationToken,
+    ) -> Result<KeysExportState, Error> {
+        match self.fetch_keys_attribute(cancel).await? {
+            FetchedKeys::Legacy => {
                 {
                     let mut cache = self.keys_lock();
-                    let older = cache.generation().is_some_and(|cached| generation < cached);
-                    if older {
-                        drop(cache);
-                        let mut container = container;
-                        container.zeroize();
-                        let mut attribute = attribute;
-                        wipe_attribute(&mut attribute);
-                        tracing::debug!(
-                            legacy = false,
-                            generation = generation,
-                            share_key_count = share_key_count,
-                            "ignored older ^!keys attribute"
-                        );
-                        return Ok(());
-                    }
-                    cache.replace(version, container, attribute);
+                    cache.set_legacy();
                 }
                 tracing::debug!(
-                    legacy = false,
-                    generation = generation,
-                    share_key_count = share_key_count,
-                    "loaded ^!keys attribute"
+                    legacy = true,
+                    share_key_count = 0usize,
+                    "loaded legacy ^!keys state"
                 );
-                Ok(())
+                Ok(KeysExportState::Legacy)
+            }
+            FetchedKeys::Unreadable => Err(Error::Unsupported(
+                "Unsupported ^!keys attribute".to_owned(),
+            )),
+            FetchedKeys::Valid {
+                version,
+                container,
+                attribute,
+            } => {
+                self.apply_valid_keys_attribute(version, container, attribute);
+                Ok(KeysExportState::Migrated)
             }
         }
     }
@@ -417,6 +477,11 @@ impl MegaClient {
     /// Returns the cached share keys keyed by node handle.
     pub(crate) fn cached_share_keys(&self) -> BTreeMap<String, [u8; 16]> {
         self.keys_lock().share_keys()
+    }
+
+    /// Returns the cached share key and flags for `node_id`, if present.
+    pub(crate) fn cached_share_key(&self, node_id: &str) -> Option<([u8; 16], u8)> {
+        self.keys_lock().share_key(node_id)
     }
 
     /// Returns whether the account is in the legacy `^!keys` state.
@@ -1527,5 +1592,140 @@ mod tests {
         }
         assert!(cache_debug.contains("share_key_count: 2"));
         assert!(cache_debug.contains("legacy: false"));
+    }
+
+    #[tokio::test]
+    async fn load_keys_for_export_reports_states_and_rejects_unreadable() {
+        let initial = test_container(
+            &MASTER_KEY,
+            4,
+            &[(
+                HANDLE_A,
+                [0x31; 16],
+                share_key_flags::TRUSTED | share_key_flags::IN_USE,
+            )],
+        );
+        let older = test_container(&MASTER_KEY, 3, &[(HANDLE_B, [0x32; 16], 1)]);
+        let unreadable =
+            json!([{"^!keys": {"av": "!!!not-base64!!!", "v": "bad-version"}}]).to_string();
+        let server = MockServer::start(vec![
+            http_json("[{}]"),
+            ug_response("export-version-4", &initial),
+            ug_response("older-version-3", &older),
+            http_json(&unreadable),
+            http_json("[{}]"),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+
+        assert_eq!(
+            client
+                .load_keys_for_export(&cancel)
+                .await
+                .expect("legacy export load"),
+            KeysExportState::Legacy
+        );
+        assert!(client.keys_are_legacy());
+        assert!(client.cached_share_keys().is_empty());
+
+        assert_eq!(
+            client
+                .load_keys_for_export(&cancel)
+                .await
+                .expect("migrated export load"),
+            KeysExportState::Migrated
+        );
+        assert!(!client.keys_are_legacy());
+        assert_eq!(client.keys_generation(), Some(4));
+        assert_eq!(
+            client.cached_share_key(HANDLE_A),
+            Some((
+                [0x31; 16],
+                share_key_flags::TRUSTED | share_key_flags::IN_USE
+            ))
+        );
+        assert_eq!(client.cached_share_key(HANDLE_B), None);
+
+        assert_eq!(
+            client
+                .load_keys_for_export(&cancel)
+                .await
+                .expect("older export load"),
+            KeysExportState::Migrated
+        );
+        assert_eq!(client.keys_generation(), Some(4));
+        assert_eq!(
+            client.cached_share_key(HANDLE_A),
+            Some((
+                [0x31; 16],
+                share_key_flags::TRUSTED | share_key_flags::IN_USE
+            ))
+        );
+        assert_eq!(client.cached_share_key(HANDLE_B), None);
+
+        let error = client
+            .load_keys_for_export(&cancel)
+            .await
+            .expect_err("unreadable export load");
+        assert!(matches!(error, Error::Unsupported(_)));
+        assert_eq!(client.keys_generation(), Some(4));
+        assert_eq!(
+            client.cached_share_key(HANDLE_A),
+            Some((
+                [0x31; 16],
+                share_key_flags::TRUSTED | share_key_flags::IN_USE
+            ))
+        );
+        assert!(!client.keys_are_legacy());
+
+        assert_eq!(
+            client
+                .load_keys_for_export(&cancel)
+                .await
+                .expect("legacy again"),
+            KeysExportState::Legacy
+        );
+        assert!(client.keys_are_legacy());
+        assert!(client.cached_share_keys().is_empty());
+        assert_eq!(client.cached_share_key(HANDLE_A), None);
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 5);
+        for request in &requests {
+            assert_eq!(request.action(), "ug");
+            assert_eq!(request.query_param("sid"), Some(RESTORED_SID));
+        }
+    }
+
+    #[tokio::test]
+    async fn load_keys_for_export_fresh_unreadable_attribute_is_unsupported() {
+        let server = MockServer::start(vec![http_json(
+            r#"[{"^!keys":{"av":"!!!not-base64!!!","v":"v1"}}]"#,
+        )])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+
+        let error = client
+            .load_keys_for_export(&cancel)
+            .await
+            .expect_err("unreadable migrated attribute");
+        assert!(matches!(error, Error::Unsupported(_)));
+        let rendered = format!("{error} {error:?}");
+        assert!(!rendered.contains("not-base64"));
+        assert!(!client.keys_are_legacy());
+        assert_eq!(client.keys_generation(), None);
+        assert!(client.cached_share_key(HANDLE_A).is_none());
+        {
+            let cache = client.keys_lock();
+            assert!(!cache.loaded);
+            assert!(cache.version.is_none());
+            assert!(cache.attribute.is_none());
+            assert!(cache.container.is_empty());
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].action(), "ug");
     }
 }
