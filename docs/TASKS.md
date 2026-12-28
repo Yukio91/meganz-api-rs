@@ -35,7 +35,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-108 | M3 | `^!keys` load/update service and share-key cache | done | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | done | T-103, T-105, T-107, T-108 |
 | T-110 | M3 | Folder creation and rename | done | T-109 |
-| T-111 | M3 | Move and delete (trash and permanent) | in-progress | T-110 |
+| T-111 | M3 | Move and delete (trash and permanent) | done | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | planned | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | planned | T-108, T-109, T-112 |
 | T-114 | M4 | Streaming download with checksum verification | planned | T-103, T-105, T-107, T-109, T-112 |
@@ -61,25 +61,8 @@ T-104, T-105 and T-106 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M3 - Node tree and mutations
 
-T-107, T-108, T-109 and T-110 are completed and archived in
+T-107, T-108, T-109, T-110 and T-111 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
-
-### T-111 - Move and delete (trash and permanent)
-
-- **Status:** in-progress (branch: feat/node-move-delete).
-- **Milestone:** M3.
-- **Blocker:** T-110.
-- **Scope:** `src/client/mutations.rs`, `src/client/mod.rs`,
-  `src/protocol/mutations.rs`, tests. Owns version bump 0.0.14.
-- **Acceptance:**
-  - `move_node(node, destination)` validates source is file/directory and
-    destination is not a file, sends `m` `{n, t}`, returns refreshed node.
-  - `delete(node, move_to_trash)` defaults to move-to-trash via the cached
-    trash node id, or sends `d` `{n}` for permanent delete; rejects roots,
-    inbox, trash and other non-mutable nodes without network calls.
-  - Loopback mock tests cover trash move, permanent delete, validation and
-    `NotLoggedIn` guard.
-- **Notes:** reuse node refresh helper from T-110 if present.
 
 ## M4 - Links and transfers
 

@@ -322,6 +322,23 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** add only mutation DTOs needed here; move/delete DTOs belong to
   T-111.
 
+### T-111 - Move and delete (trash and permanent)
+
+- **Status:** done. Canon: commit `a173418` on `feat/node-move-delete`; 10 new tests, 205 total; gate `GATE PASSED`; version 0.0.14.
+- **Milestone:** M3.
+- **Blocker:** T-110.
+- **Scope:** `src/client/mutations.rs`, `src/client/mod.rs`,
+  `src/protocol/mutations.rs`, tests. Owns version bump 0.0.14.
+- **Acceptance:**
+  - `move_node(node, destination)` validates source is file/directory and
+    destination is not a file, sends `m` `{n, t}`, returns refreshed node.
+  - `delete(node, move_to_trash)` defaults to move-to-trash via the cached
+    trash node id, or sends `d` `{n}` for permanent delete; rejects roots,
+    inbox, trash and other non-mutable nodes without network calls.
+  - Loopback mock tests cover trash move, permanent delete, validation and
+    `NotLoggedIn` guard.
+- **Notes:** reuse node refresh helper from T-110 if present.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
