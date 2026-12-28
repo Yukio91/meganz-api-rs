@@ -404,6 +404,7 @@ impl MegaClient {
         }
         self.session_lock().clear();
         self.clear_keys_cache();
+        self.clear_node_cache();
         Ok(())
     }
 }

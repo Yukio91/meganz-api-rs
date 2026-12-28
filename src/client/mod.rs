@@ -1,11 +1,13 @@
 //! High-level MEGA client facade.
 //!
-//! [`MegaClient`] owns the HTTP transport, the mutable session state and the
-//! cached `^!keys` user attribute state. Session lifecycle operations live in
-//! the private `session` module and `^!keys` operations in `keys`.
+//! [`MegaClient`] owns the HTTP transport, the mutable session state, the
+//! cached `^!keys` user attribute state and cached node state. Session
+//! lifecycle operations live in the private `session` module, `^!keys`
+//! operations in `keys` and node queries in `nodes`.
 
 mod account;
 mod keys;
+mod nodes;
 mod session;
 
 use std::fmt;
@@ -29,6 +31,7 @@ pub struct MegaClient {
     transport: HttpTransport,
     session: Mutex<session::SessionState>,
     keys: Mutex<keys::KeysCache>,
+    nodes: Mutex<nodes::NodeCache>,
     // Serializes ^!keys updates; consumed by T-113.
     #[allow(dead_code)]
     keys_update: AsyncMutex<()>,
@@ -50,6 +53,7 @@ impl MegaClient {
             transport,
             session: Mutex::new(session::SessionState::new()),
             keys: Mutex::new(keys::KeysCache::new()),
+            nodes: Mutex::new(nodes::NodeCache::new()),
             keys_update: AsyncMutex::new(()),
             lifecycle: AsyncMutex::new(()),
         }
@@ -63,6 +67,12 @@ impl MegaClient {
 
     fn keys_lock(&self) -> MutexGuard<'_, keys::KeysCache> {
         self.keys
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn nodes_lock(&self) -> MutexGuard<'_, nodes::NodeCache> {
+        self.nodes
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -115,10 +125,12 @@ impl fmt::Debug for MegaClient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let session = self.session_lock();
         let keys = self.keys_lock();
+        let nodes = self.nodes_lock();
         f.debug_struct("MegaClient")
             .field("transport", &self.transport)
             .field("session", &*session)
             .field("keys", &*keys)
+            .field("nodes", &*nodes)
             .finish()
     }
 }

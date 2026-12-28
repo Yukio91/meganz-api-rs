@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.12 - 2026-12-28
+
+- Added `MegaClient::nodes` and `MegaClient::children` to load flat node
+  trees via `f`, decode own and shared nodes with merged `ok`/`sk` and
+  `^!keys` share keys, refresh `^!keys` once for unseen share-key handles and
+  exclude unsupported nodes.
+- Added trash node caching cleared on logout, direct-child filtering by
+  parent id and offline loopback coverage for node loading, refresh and
+  redaction behavior.
+
 ## 0.0.11 - 2026-12-28
 
 - Added `^!keys` protocol request/response DTOs for `ug` and `upv` user
