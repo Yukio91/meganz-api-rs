@@ -33,7 +33,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-106 | M2 | Account information and session history | done | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | done | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | done | T-103, T-105 |
-| T-109 | M3 | Node tree assembly and node queries | planned | T-103, T-105, T-107, T-108 |
+| T-109 | M3 | Node tree assembly and node queries | in-progress | T-103, T-105, T-107, T-108 |
 | T-110 | M3 | Folder creation and rename | planned | T-109 |
 | T-111 | M3 | Move and delete (trash and permanent) | planned | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | planned | T-103, T-105, T-107, T-109 |
@@ -65,11 +65,12 @@ T-107 and T-108 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-109 - Node tree assembly and node queries
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/nodes-tree).
 - **Milestone:** M3.
 - **Blocker:** T-103, T-105, T-107, T-108.
-- **Scope:** `src/client/nodes.rs`, `src/client/mod.rs`, `src/model/mod.rs`
-  (tree helpers if needed), tests. Owns version bump 0.0.12.
+- **Scope:** `src/client/nodes.rs`, `src/client/mod.rs`,
+  `src/client/session.rs`, `src/model/mod.rs` (tree helpers if needed),
+  tests. Owns version bump 0.0.12.
 - **Acceptance:**
   - `nodes()` sends `f` with `c:1`, decodes `{f, ok}` using account master
     key and cached share keys, merges `ok` and `^!keys` share keys (with
@@ -84,6 +85,7 @@ T-107 and T-108 are completed and archived in `docs/TASKS-ARCHIVE.md`.
   - Loopback mock tests cover own tree, shared nodes from `ok`/`sk`,
     `^!keys` refresh trigger, unsupported node exclusion, children filtering
     and cached trash.
+  - Successful logout clears cached node tree and trash state.
 - **Notes:** depends on T-108 for share-key loading; keep tree derivation
   out of transport.
 
