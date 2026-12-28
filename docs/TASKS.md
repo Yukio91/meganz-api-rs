@@ -32,7 +32,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-105 | M2 | Session lifecycle and credential derivation | done | T-103, T-104, T-122 |
 | T-106 | M2 | Account information and session history | done | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | done | T-101 |
-| T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
+| T-108 | M3 | `^!keys` load/update service and share-key cache | in-progress | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | planned | T-103, T-105, T-107, T-108 |
 | T-110 | M3 | Folder creation and rename | planned | T-109 |
 | T-111 | M3 | Move and delete (trash and permanent) | planned | T-110 |
@@ -65,11 +65,12 @@ T-107 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-108 - `^!keys` load/update service and share-key cache
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/keys-service).
 - **Milestone:** M3.
 - **Blocker:** T-103, T-105.
 - **Scope:** `src/protocol/keys.rs`, `src/protocol/mod.rs`,
-  `src/client/keys.rs`, `src/client/mod.rs`, tests. Owns version bump 0.0.11.
+  `src/client/keys.rs`, `src/client/mod.rs`, `src/client/session.rs`, tests.
+  Owns version bump 0.0.11.
 - **Acceptance:**
   - Load via `{"a":"ug","v":1}` handles missing attribute (legacy state),
     versioned `{av, v}` JSON, container decode with `KeysAttribute::parse`,
@@ -82,10 +83,11 @@ T-107 is completed and archived in `docs/TASKS-ARCHIVE.md`.
     the returned version only on success.
   - On API error `-8`, reload and re-apply the mutation on the fresh
     attribute, up to 5 attempts, then return the error; failed updates never
-    mutate the cache.
+    mutate the cache;
   - Loopback mock tests cover legacy/missing attribute, normal load, older
     generation ignored, successful update, one or more `-8` retries,
-    exhausted retries, and redacted logging of share keys.
+    exhausted retries, and redacted logging of share keys;
+  - Successful logout clears cached `^!keys` state.
 - **Notes:** crypto container logic already exists in
   `src/crypto/keys_attribute.rs`; do not change its layout.
 
