@@ -3,6 +3,7 @@
 //! [`MegaClient`] owns the HTTP transport and the mutable session state.
 //! Session lifecycle operations live in the private `session` module.
 
+mod account;
 mod session;
 
 use std::fmt;

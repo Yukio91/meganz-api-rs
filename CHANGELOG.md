@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.9 - 2026-12-28
+
+- Added `MegaClient::account_info` (`uq`) returning `AccountInfo` with total
+  and used quota plus typed per-node `StorageMetrics` (`bytes`, `files`,
+  `folders`).
+- Added `MegaClient::session_history` (`usl`, `x:1`) returning `SessionInfo`
+  entries with Unix timestamps, parsed IP address, client, country and
+  `SessionStatus` flags (`CURRENT`, `ACTIVE`, `EXPIRED`); `Debug` redacts
+  session ids.
+
 ## 0.0.8 - 2026-12-28
 
 - Added the `MegaClient` session lifecycle: v1/v2 credential derivation,
