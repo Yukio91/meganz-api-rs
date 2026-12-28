@@ -34,7 +34,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-107 | M3 | Node DTOs and key/attribute decoding | done | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | done | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | done | T-103, T-105, T-107, T-108 |
-| T-110 | M3 | Folder creation and rename | in-progress | T-109 |
+| T-110 | M3 | Folder creation and rename | done | T-109 |
 | T-111 | M3 | Move and delete (trash and permanent) | planned | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | planned | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | planned | T-108, T-109, T-112 |
@@ -61,31 +61,8 @@ T-104, T-105 and T-106 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M3 - Node tree and mutations
 
-T-107, T-108 and T-109 are completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-110 - Folder creation and rename
-
-- **Status:** in-progress (branch: feat/node-mutations).
-- **Milestone:** M3.
-- **Blocker:** T-109.
-- **Scope:** `src/protocol/mutations.rs`, `src/protocol/mod.rs`,
-  `src/client/mutations.rs`, `src/client/mod.rs`, tests. Owns version bump
-  0.0.13.
-- **Acceptance:**
-  - `create_folder(name, parent)` validates non-empty name and parent not a
-    file/public node before any request; generates a random 16-byte node
-    key; encrypts `{"n":name}` attributes and the key with master key; sends
-    `p` with `t`, `n:[{h:"xxxxxxxx", t:1, a, k}]`; decodes created node from
-    the `f` response and returns it.
-  - `rename(node, new_name)` re-encrypts attributes preserving the
-    fingerprint `c` with the node key, sends `a` with `n` and `attr`, and
-    returns the refreshed updated node (re-fetching nodes as the reference
-    does).
-  - Loopback mock tests assert exact request JSON, decrypt attributes and
-    keys to verify values, check rename preserves fingerprint, and verify
-    validation errors make no network calls.
-- **Notes:** add only mutation DTOs needed here; move/delete DTOs belong to
-  T-111.
+T-107, T-108, T-109 and T-110 are completed and archived in
+`docs/TASKS-ARCHIVE.md`.
 
 ### T-111 - Move and delete (trash and permanent)
 
