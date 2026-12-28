@@ -1,4 +1,4 @@
-//! Node mutations: folder creation and rename.
+//! Node mutations: folder creation, rename, move and delete.
 
 use rand::RngCore;
 use tokio_util::sync::CancellationToken;
@@ -9,6 +9,7 @@ use crate::crypto::encrypt_key;
 use crate::error::Error;
 use crate::model::node::{decode_node, NodeInput, ShareKeyMap};
 use crate::model::{Node, NodeType};
+use crate::protocol::mutations::{DeleteNodeRequest, MoveNodeRequest};
 use crate::protocol::{ApiRequest, CreateFolderRequest, GetNodesResponse, RawNode, RenameRequest};
 use crate::util::base64_url_encode;
 
@@ -21,6 +22,18 @@ impl MegaClient {
             share_keys.insert(handle, key);
         }
         share_keys
+    }
+
+    async fn refreshed_node(
+        &self,
+        node_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Node, Error> {
+        let refreshed = self.nodes(cancel).await?;
+        refreshed
+            .into_iter()
+            .find(|candidate| candidate.id() == node_id)
+            .ok_or_else(|| Error::UnexpectedResponse("refreshed node not found".to_owned()))
     }
 
     /// Creates a folder named `name` under `parent` with `p`.
@@ -110,11 +123,80 @@ impl MegaClient {
         )
         .into();
         let _ = self.execute_with_session(&request, &[], cancel).await?;
-        let refreshed = self.nodes(cancel).await?;
-        refreshed
-            .into_iter()
-            .find(|candidate| candidate.id() == node.id())
-            .ok_or_else(|| Error::UnexpectedResponse("renamed node not found".to_owned()))
+        self.refreshed_node(node.id(), cancel).await
+    }
+
+    /// Moves `node` under `destination` with `m` and returns the refreshed node.
+    ///
+    /// Only file and directory source nodes are accepted, and the destination
+    /// must not be a file. Validation failures return [`Error::InvalidInput`]
+    /// before any request. After the mutation succeeds, nodes are re-fetched
+    /// and the node matching `node.id()` is returned. A logged-out client
+    /// returns [`Error::NotLoggedIn`] before any request; a missing refreshed
+    /// node returns [`Error::UnexpectedResponse`].
+    pub async fn move_node(
+        &self,
+        node: &Node,
+        destination: &Node,
+        cancel: &CancellationToken,
+    ) -> Result<Node, Error> {
+        if !matches!(node.node_type(), NodeType::File | NodeType::Directory) {
+            return Err(Error::InvalidInput(
+                "only files and directories can be moved".to_owned(),
+            ));
+        }
+        if destination.node_type() == NodeType::File {
+            return Err(Error::InvalidInput(
+                "destination node must not be a file".to_owned(),
+            ));
+        }
+        let request: ApiRequest = MoveNodeRequest::new(node.id(), destination.id()).into();
+        let _ = self.execute_with_session(&request, &[], cancel).await?;
+        self.refreshed_node(node.id(), cancel).await
+    }
+
+    /// Deletes `node` permanently with `d`, or moves it to trash with `m`.
+    ///
+    /// Only file and directory nodes are accepted; roots, inbox, trash and
+    /// other non-mutable nodes return [`Error::InvalidInput`] before any
+    /// request. When `move_to_trash` is true, the cached trash root id is
+    /// used as the `m` destination (fetching nodes once if the cache is
+    /// empty) and the node is refreshed through [`MegaClient::move_node`].
+    /// When false, `d` is sent for `node.id()`. A logged-out client returns
+    /// [`Error::NotLoggedIn`] before any request; a missing trash node returns
+    /// [`Error::UnexpectedResponse`].
+    pub async fn delete(
+        &self,
+        node: &Node,
+        move_to_trash: bool,
+        cancel: &CancellationToken,
+    ) -> Result<(), Error> {
+        if !matches!(node.node_type(), NodeType::File | NodeType::Directory) {
+            return Err(Error::InvalidInput(
+                "only files and directories can be deleted".to_owned(),
+            ));
+        }
+        if move_to_trash {
+            let trash = match self.cached_trash_node() {
+                Some(trash) => trash,
+                None => {
+                    let _ = self.nodes(cancel).await?;
+                    match self.cached_trash_node() {
+                        Some(trash) => trash,
+                        None => {
+                            return Err(Error::UnexpectedResponse(
+                                "trash node not found".to_owned(),
+                            ))
+                        }
+                    }
+                }
+            };
+            let _ = self.move_node(node, &trash, cancel).await?;
+        } else {
+            let request: ApiRequest = DeleteNodeRequest::new(node.id()).into();
+            let _ = self.execute_with_session(&request, &[], cancel).await?;
+        }
+        Ok(())
     }
 }
 
@@ -228,6 +310,44 @@ mod tests {
             modification_date: None,
             file_attributes: Vec::new(),
             keys: Some(NodeKeys::new(key, key.to_vec(), None, None, None)),
+        })
+    }
+
+    fn root_wire() -> Value {
+        json!({"h": "ROOT0001", "t": 2, "p": null, "u": null})
+    }
+
+    fn trash_wire() -> Value {
+        json!({"h": "TRSH0001", "t": 4})
+    }
+
+    fn directory_wire(id: &str, parent: &str, name: &str) -> Value {
+        let key = [0x41u8; 16];
+        json!({
+            "h": id,
+            "t": 1,
+            "p": parent,
+            "u": "OWNER001",
+            "a": attributes_wire(name, None, &key),
+            "k": key_entry(id, &key, &MASTER_KEY),
+            "ts": 1_700_000_100i64
+        })
+    }
+
+    fn file_wire(id: &str, parent: &str, name: &str) -> Value {
+        let key = [0x51u8; 16];
+        let iv = [0x52u8; 8];
+        let meta_mac = [0x53u8; 8];
+        let full_key = build_full_key(&key, &iv, &meta_mac);
+        json!({
+            "h": id,
+            "t": 0,
+            "p": parent,
+            "u": "OWNER001",
+            "a": attributes_wire(name, None, &key),
+            "k": key_entry(id, &full_key, &MASTER_KEY),
+            "s": 123,
+            "ts": 1_700_000_200i64
         })
     }
 
@@ -744,5 +864,265 @@ mod tests {
             Err(Error::NotLoggedIn)
         ));
         assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn move_node_sends_m_and_returns_refreshed_node() {
+        let server = MockServer::start(vec![
+            f_response(vec![
+                root_wire(),
+                directory_wire("DIR00001", "ROOT0001", "Destination"),
+                file_wire("FILE0001", "ROOT0001", "report.bin"),
+            ]),
+            http_json("[{}]"),
+            f_response(vec![
+                root_wire(),
+                directory_wire("DIR00001", "ROOT0001", "Destination"),
+                file_wire("FILE0001", "DIR00001", "report.bin"),
+            ]),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+
+        let all = client.nodes(&cancel).await.expect("initial nodes");
+        let file = all
+            .iter()
+            .find(|node| node.id() == "FILE0001")
+            .expect("source file");
+        let destination = all
+            .iter()
+            .find(|node| node.id() == "DIR00001")
+            .expect("destination directory");
+
+        let moved = client
+            .move_node(file, destination, &cancel)
+            .await
+            .expect("move node");
+        assert_eq!(moved.id(), "FILE0001");
+        assert_eq!(moved.node_type(), NodeType::File);
+        assert_eq!(moved.parent_id(), Some("DIR00001"));
+        assert_eq!(moved.name(), Some("report.bin"));
+        assert_eq!(moved.size(), 123);
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        let actions: Vec<&str> = requests.iter().map(CapturedRequest::action).collect();
+        assert_eq!(actions, vec!["f", "m", "f"]);
+        assert_eq!(requests[1].method, "POST");
+        assert_eq!(requests[1].path, "/cs");
+        assert_eq!(requests[1].query_param("sid"), Some(RESTORED_SID));
+        assert_eq!(
+            requests[1].body,
+            json!([{"a": "m", "n": "FILE0001", "t": "DIR00001"}])
+        );
+        assert_eq!(requests[2].body, json!([{"a": "f", "c": 1}]));
+    }
+
+    #[tokio::test]
+    async fn delete_to_trash_uses_cached_trash_and_refreshes() {
+        let server = MockServer::start(vec![
+            f_response(vec![
+                root_wire(),
+                trash_wire(),
+                file_wire("FILE0001", "ROOT0001", "report.bin"),
+            ]),
+            http_json("[{}]"),
+            f_response(vec![
+                root_wire(),
+                trash_wire(),
+                file_wire("FILE0001", "TRSH0001", "report.bin"),
+            ]),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+
+        let all = client.nodes(&cancel).await.expect("initial nodes");
+        let file = all
+            .iter()
+            .find(|node| node.id() == "FILE0001")
+            .expect("source file");
+
+        client
+            .delete(file, true, &cancel)
+            .await
+            .expect("move to trash");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        let actions: Vec<&str> = requests.iter().map(CapturedRequest::action).collect();
+        assert_eq!(actions, vec!["f", "m", "f"]);
+        assert_eq!(
+            requests[1].body,
+            json!([{"a": "m", "n": "FILE0001", "t": "TRSH0001"}])
+        );
+        assert_eq!(requests[2].body, json!([{"a": "f", "c": 1}]));
+    }
+
+    #[tokio::test]
+    async fn delete_to_trash_loads_nodes_when_cache_is_empty() {
+        let server = MockServer::start(vec![
+            f_response(vec![
+                root_wire(),
+                trash_wire(),
+                file_wire("FILE0001", "ROOT0001", "report.bin"),
+            ]),
+            http_json("[{}]"),
+            f_response(vec![
+                root_wire(),
+                trash_wire(),
+                file_wire("FILE0001", "TRSH0001", "report.bin"),
+            ]),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let file = node_without_keys("FILE0001", NodeType::File);
+
+        client
+            .delete(&file, true, &cancel)
+            .await
+            .expect("move to trash");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        let actions: Vec<&str> = requests.iter().map(CapturedRequest::action).collect();
+        assert_eq!(actions, vec!["f", "m", "f"]);
+        assert_eq!(requests[0].body, json!([{"a": "f", "c": 1}]));
+        assert_eq!(
+            requests[1].body,
+            json!([{"a": "m", "n": "FILE0001", "t": "TRSH0001"}])
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_permanently_sends_d_without_refresh() {
+        let server = MockServer::start(vec![http_json("[{}]")]).await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let file = node_without_keys("FILE0001", NodeType::File);
+
+        client
+            .delete(&file, false, &cancel)
+            .await
+            .expect("permanent delete");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].action(), "d");
+        assert_eq!(requests[0].body, json!([{"a": "d", "n": "FILE0001"}]));
+    }
+
+    #[tokio::test]
+    async fn move_and_delete_reject_invalid_nodes_before_network() {
+        let server = MockServer::start(Vec::new()).await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let root = node_without_keys("ROOT0001", NodeType::Root);
+        let inbox = node_without_keys("INBX0001", NodeType::Inbox);
+        let trash = node_without_keys("TRSH0001", NodeType::Trash);
+        let directory = node_without_keys("DIR00001", NodeType::Directory);
+        let file = node_without_keys("FILE0001", NodeType::File);
+
+        assert!(matches!(
+            client.move_node(&root, &directory, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.move_node(&inbox, &root, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.move_node(&trash, &root, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.move_node(&file, &file, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.delete(&root, true, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.delete(&inbox, true, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.delete(&trash, true, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.delete(&root, false, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.delete(&inbox, false, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(matches!(
+            client.delete(&trash, false, &cancel).await,
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn move_and_delete_require_session_before_network() {
+        let server = MockServer::start(Vec::new()).await;
+        let client = server.client();
+        let cancel = CancellationToken::new();
+        let directory = node_without_keys("DIR00001", NodeType::Directory);
+        let file = node_without_keys("FILE0001", NodeType::File);
+
+        assert!(matches!(
+            client.move_node(&file, &directory, &cancel).await,
+            Err(Error::NotLoggedIn)
+        ));
+        assert!(matches!(
+            client.delete(&file, true, &cancel).await,
+            Err(Error::NotLoggedIn)
+        ));
+        assert!(matches!(
+            client.delete(&file, false, &cancel).await,
+            Err(Error::NotLoggedIn)
+        ));
+        assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn delete_to_trash_without_trash_node_returns_unexpected() {
+        let server = MockServer::start(vec![f_response(vec![root_wire()])]).await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let file = node_without_keys("FILE0001", NodeType::File);
+
+        assert!(matches!(
+            client.delete(&file, true, &cancel).await,
+            Err(Error::UnexpectedResponse(_))
+        ));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].action(), "f");
+    }
+
+    #[tokio::test]
+    async fn move_node_refresh_without_matching_node_returns_unexpected() {
+        let server =
+            MockServer::start(vec![http_json("[{}]"), f_response(vec![root_wire()])]).await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let directory = node_without_keys("DIR00001", NodeType::Directory);
+        let file = node_without_keys("FILE0001", NodeType::File);
+
+        assert!(matches!(
+            client.move_node(&file, &directory, &cancel).await,
+            Err(Error::UnexpectedResponse(_))
+        ));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].action(), "m");
+        assert_eq!(requests[1].action(), "f");
     }
 }

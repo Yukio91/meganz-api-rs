@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.14 - 2026-12-28
+
+- Added `MoveNodeRequest` and `DeleteNodeRequest` protocol DTOs for `m` and
+  `d` mutations.
+- Added `MegaClient::move_node` with source/destination type validation,
+  `m` request and refreshed-node lookup, plus `MegaClient::delete` supporting
+  move-to-trash through the cached trash node id and permanent `d` deletion.
+- Added offline loopback tests for move, trash and permanent delete, stale
+  cache loading, validation guards, not-logged-in checks and filtered errors.
+
 ## 0.0.13 - 2026-12-28
 
 - Added `CreateFolderRequest`, `CreateFolderNode` and `RenameRequest`
