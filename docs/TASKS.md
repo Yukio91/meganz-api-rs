@@ -30,7 +30,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-122 | M1 | Transport retries and hashcash handshake | done | T-102, T-103, T-121 |
 | T-104 | M2 | Auth and account protocol DTOs | done | T-101 |
 | T-105 | M2 | Session lifecycle and credential derivation | done | T-103, T-104, T-122 |
-| T-106 | M2 | Account information and session history | planned | T-104, T-105 |
+| T-106 | M2 | Account information and session history | in-progress | T-104, T-105 |
 | T-107 | M3 | Node DTOs and key/attribute decoding | planned | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | planned | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | planned | T-103, T-105, T-107, T-108 |
@@ -61,7 +61,7 @@ T-104 and T-105 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-106 - Account information and session history
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/account-info-session).
 - **Milestone:** M2.
 - **Blocker:** T-104, T-105.
 - **Scope:** `src/client/account.rs`, `src/client/mod.rs`,
