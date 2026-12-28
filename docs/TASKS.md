@@ -38,7 +38,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-111 | M3 | Move and delete (trash and permanent) | done | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | done | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | done | T-108, T-109, T-112 |
-| T-114 | M4 | Streaming download with checksum verification | planned | T-103, T-105, T-107, T-109, T-112 |
+| T-114 | M4 | Streaming download with checksum verification | in-progress | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | planned | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | planned | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
@@ -70,7 +70,7 @@ T-112 and T-113 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-114 - Streaming download with checksum verification
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/download-streaming).
 - **Milestone:** M4.
 - **Blocker:** T-103, T-105, T-107, T-109, T-112.
 - **Scope:** `src/client/download.rs`, `src/client/mod.rs`,
