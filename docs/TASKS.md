@@ -34,7 +34,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-107 | M3 | Node DTOs and key/attribute decoding | done | T-101 |
 | T-108 | M3 | `^!keys` load/update service and share-key cache | done | T-103, T-105 |
 | T-109 | M3 | Node tree assembly and node queries | done | T-103, T-105, T-107, T-108 |
-| T-110 | M3 | Folder creation and rename | planned | T-109 |
+| T-110 | M3 | Folder creation and rename | in-progress | T-109 |
 | T-111 | M3 | Move and delete (trash and permanent) | planned | T-110 |
 | T-112 | M4 | Public link parsing, file link export and resolution | planned | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | planned | T-108, T-109, T-112 |
@@ -65,7 +65,7 @@ T-107, T-108 and T-109 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-110 - Folder creation and rename
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/node-mutations).
 - **Milestone:** M3.
 - **Blocker:** T-109.
 - **Scope:** `src/protocol/mutations.rs`, `src/protocol/mod.rs`,
