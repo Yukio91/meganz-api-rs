@@ -298,6 +298,30 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** depends on T-108 for share-key loading; keep tree derivation
   out of transport.
 
+### T-110 - Folder creation and rename
+
+- **Status:** done. Canon: commit `0dbdf03` on `feat/node-mutations`; 10 new tests, 195 total; gate `GATE PASSED`; version 0.0.13.
+- **Milestone:** M3.
+- **Blocker:** T-109.
+- **Scope:** `src/protocol/mutations.rs`, `src/protocol/mod.rs`,
+  `src/client/mutations.rs`, `src/client/mod.rs`, tests. Owns version bump
+  0.0.13.
+- **Acceptance:**
+  - `create_folder(name, parent)` validates non-empty name and parent not a
+    file/public node before any request; generates a random 16-byte node
+    key; encrypts `{"n":name}` attributes and the key with master key; sends
+    `p` with `t`, `n:[{h:"xxxxxxxx", t:1, a, k}]`; decodes created node from
+    the `f` response and returns it.
+  - `rename(node, new_name)` re-encrypts attributes preserving the
+    fingerprint `c` with the node key, sends `a` with `n` and `attr`, and
+    returns the refreshed updated node (re-fetching nodes as the reference
+    does).
+  - Loopback mock tests assert exact request JSON, decrypt attributes and
+    keys to verify values, check rename preserves fingerprint, and verify
+    validation errors make no network calls.
+- **Notes:** add only mutation DTOs needed here; move/delete DTOs belong to
+  T-111.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

@@ -3,6 +3,17 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.13 - 2026-12-28
+
+- Added `CreateFolderRequest`, `CreateFolderNode` and `RenameRequest`
+  protocol DTOs for `p` and `a` mutations.
+- Added `MegaClient::create_folder` with input validation, random node key
+  generation, encrypted attributes/key and created-node decoding, plus
+  `MegaClient::rename` that re-encrypts attributes preserving the fingerprint
+  and returns the refreshed node.
+- Added offline loopback tests for exact mutation payloads, attribute/key
+  decryption, validation guards and filtered error payloads.
+
 ## 0.0.12 - 2026-12-28
 
 - Added `MegaClient::nodes` and `MegaClient::children` to load flat node
