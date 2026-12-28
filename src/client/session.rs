@@ -403,6 +403,7 @@ impl MegaClient {
             self.execute_with_session(&request, &[], cancel).await?;
         }
         self.session_lock().clear();
+        self.clear_keys_cache();
         Ok(())
     }
 }

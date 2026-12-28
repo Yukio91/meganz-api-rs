@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.11 - 2026-12-28
+
+- Added `^!keys` protocol request/response DTOs for `ug` and `upv` user
+  attribute loads and versioned updates.
+- Added the internal `^!keys` load/update service with a share-key cache,
+  monotonic generation guard, graceful unreadable-container degradation and
+  `-8` reload-and-retry handling.
+- Cleared the cached `^!keys` state on successful logout and covered load,
+  update, retry and redacted logging flows with offline loopback tests.
+
 ## 0.0.10 - 2026-12-28
 
 - Added node list (`f`) protocol DTOs for `{f, ok}` responses, raw node
