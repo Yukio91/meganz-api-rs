@@ -218,6 +218,32 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     covered; loopback mock tests for both requests and fixture parsing.
 - **Notes:** no extra endpoints (no session termination).
 
+### T-107 - Node DTOs and key/attribute decoding
+
+- **Status:** done. Canon: commit `eb90900` on `feat/node-dtos`; 18 new tests, 154 total; gate `GATE PASSED`; version 0.0.10.
+- **Milestone:** M3.
+- **Blocker:** T-101.
+- **Scope:** `src/protocol/nodes.rs`, `src/protocol/mod.rs`,
+  `src/model/node.rs`, `src/model/mod.rs`, module tests. Owns version bump
+  0.0.10.
+- **Acceptance:**
+  - Raw node DTO deserializes `{f, ok}` with fields `h`, `t`, `p`, `u`, `a`,
+    `k`, `ts`, `s`, `fa`, `sk`, `su`, and maps type ints to
+    `File`/`Directory`/`Root`/`Inbox`/`Trash`; `ok` entries are `{h, k}`.
+  - Node key selection/decryption follows `Node.cs`: multiple
+    `/`-separated `k` entries, known share-key handle preference, master-key
+    handle for folder links, 16/32-byte encrypted key validation, file full
+    key splitting, directory key use, AES-ECB decryption with the selected
+    work key, attribute decryption, `fa` parsing (`id:type*handle`, type
+    0/1) and unsupported-node marking for empty/invalid keys.
+  - Public node model redacts cryptographic material in `Debug`; synthetic
+    fixtures cover own file/directory, shared directory/file via `ok`/`sk`,
+    multi-key entries, folder-link root and unsupported nodes; decrypted
+    names/fingerprints/keys asserted.
+- **Notes:** share-key decryption input comes from `ok`/`sk` and `^!keys`
+  (T-108/T-109). Attribute/file-attribute crypto uses existing `crypto`
+  helpers; no new crypto formats.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
