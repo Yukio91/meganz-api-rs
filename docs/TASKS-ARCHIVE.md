@@ -272,6 +272,32 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** crypto container logic already exists in
   `src/crypto/keys_attribute.rs`; do not change its layout.
 
+### T-109 - Node tree assembly and node queries
+
+- **Status:** done. Canon: commit `f8867ef` on `feat/nodes-tree`; 10 new loopback tests, 185 total; gate `GATE PASSED`; version 0.0.12.
+- **Milestone:** M3.
+- **Blocker:** T-103, T-105, T-107, T-108.
+- **Scope:** `src/client/nodes.rs`, `src/client/mod.rs`,
+  `src/client/session.rs`, `src/model/mod.rs` (tree helpers if needed),
+  tests. Owns version bump 0.0.12.
+- **Acceptance:**
+  - `nodes()` sends `f` with `c:1`, decodes `{f, ok}` using account master
+    key and cached share keys, merges `ok` and `^!keys` share keys (with
+    `^!keys` taking precedence for the same handle), and returns the flat
+    list of supported nodes including root, inbox and trash.
+  - If a node references a previously unseen share-key handle, reload
+    `^!keys` once and re-decode the same response; repeated unknown keys or
+    legacy accounts fall back to `ok`/`sk` without looping.
+  - `children(parent)` filters direct children by parent id; trash node is
+    cached by type; unsupported nodes (missing/invalid keys) are excluded
+    without failing the call; session-required guard returns `NotLoggedIn`.
+  - Loopback mock tests cover own tree, shared nodes from `ok`/`sk`,
+    `^!keys` refresh trigger, unsupported node exclusion, children filtering
+    and cached trash.
+  - Successful logout clears cached node tree and trash state.
+- **Notes:** depends on T-108 for share-key loading; keep tree derivation
+  out of transport.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
