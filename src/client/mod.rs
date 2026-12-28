@@ -3,10 +3,12 @@
 //! [`MegaClient`] owns the HTTP transport, the mutable session state, the
 //! cached `^!keys` user attribute state and cached node state. Session
 //! lifecycle operations live in the private `session` module, `^!keys`
-//! operations in `keys` and node queries in `nodes`.
+//! operations in `keys`, node queries in `nodes` and node mutations in
+//! `mutations`.
 
 mod account;
 mod keys;
+mod mutations;
 mod nodes;
 mod session;
 

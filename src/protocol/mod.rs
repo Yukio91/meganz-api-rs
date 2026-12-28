@@ -8,6 +8,7 @@ pub mod account;
 pub mod auth;
 pub mod envelope;
 pub mod keys;
+pub mod mutations;
 pub mod nodes;
 
 pub use account::{
@@ -23,4 +24,5 @@ pub use keys::{
     UpdateUserKeysRequest, UpdateUserKeysResponse, UserKeysAttribute, UserKeysRequest,
     UserKeysResponse,
 };
+pub use mutations::{CreateFolderNode, CreateFolderRequest, RenameRequest};
 pub use nodes::{decrypt_share_key, GetNodesRequest, GetNodesResponse, RawNode, SharedKeyEntry};
