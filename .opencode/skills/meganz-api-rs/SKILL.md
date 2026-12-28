@@ -34,11 +34,12 @@ stays binding in full while this skill is loaded.
   endpoints, accounts or production databases.
 - Slice before work; one board task per branch/worktree; run the gate and
   wait for `GATE PASSED`; never merge or push from a developer task.
-- Delegate Rust work to the local `ollama/rust-coder:latest` model; cloud or
-  default subagents need explicit operator approval. If the local model
-  cannot call tools natively (tool JSON arrives as text or a worker returns
-  an empty diff), apply its draft in the current worktree and verify it
-  yourself (see `references/workflow.md`).
+- Delegate Rust code writing to the local `ollama/rust-coder:latest` worker;
+  cloud or default subagents need explicit operator approval. A local worker
+  writes code only (code, patch or diff as text): the main model applies it,
+  runs tools, tests, gate and commits. Text or tool-call JSON is normal
+  output, not missing tool support; retry the same local model up to five
+  failed code attempts before fallback (see `references/workflow.md`).
 
 ## Architecture
 
@@ -82,7 +83,7 @@ in this crate; the account checker is a separate repository that consumes
 | [references/protocol.md](references/protocol.md) | implementing requests, responses, auth/login, account info, hashcash, retries or `^!keys` flows |
 | [references/endpoints.md](references/endpoints.md) | implementing node DTOs/tree, CRUD mutations, public links, download/upload or file attributes |
 | [references/testing.md](references/testing.md) | writing tests, fixtures, golden vectors, loopback mocks or running the quality gate |
-| [references/workflow.md](references/workflow.md) | claiming/closing a board task, worktree/scope/gate mechanics, local-model draft workflow, commits, review rounds and archive bookkeeping |
+| [references/workflow.md](references/workflow.md) | claiming/closing a board task, worktree/scope/gate mechanics, local-model code-only workflow, commits, review rounds and archive bookkeeping |
 
 ## Before you start
 

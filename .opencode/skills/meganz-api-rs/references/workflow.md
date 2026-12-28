@@ -20,23 +20,33 @@ authoritative if this reference and the rules disagree.
 ## Local model workers
 
 - Use the local Rust coder model (`ollama/rust-coder:latest`) for delegated
-  work. Never switch to a cloud/default subagent model on your own: cloud
-  models spend operator tokens and require explicit operator approval.
-- Before dispatch confirm Ollama lists the model and probe native tool-call
-  support through the same API path the harness uses. `ollama show` listing
-  `tools` does not prove the harness executes tool calls; tool JSON returned
-  in message text instead of structured `tool_calls` means draft-only mode.
-- Draft-only mode is normal for this project: ask the local model for a
-  bounded file, function or test draft, then apply, edit, test and commit it
-  in the task worktree yourself. Do not dispatch it as an autonomous subagent
-  when it cannot call tools.
-- After every subagent return inspect `git status --short` and
-  `git log --oneline -3` in its worktree before the next move. A completion
-  with an empty diff or a text-JSON reply is a failed dispatch, not delivered
-  work; reconcile it as a draft and never re-dispatch the same task on a
-  cloud model without operator approval.
+  Rust code writing. Cloud or default subagents need explicit operator
+  approval; never switch to a cloud/default model on your own.
+- A local worker is code-only: it returns code, a patch or a unified diff as
+  text. Do not ask it to call tools, edit files, run commands, build, test,
+  gate or commit, and do not probe or wait for native tool calls. Text or
+  tool-call JSON as plain text is normal output, not missing tool support and
+  not a reason to switch to a cloud model.
+- The main model owns every tool action: supplies relevant source excerpts,
+  applies the code in the task worktree (mechanical integration, not feature
+  authoring), requests or makes corrections, runs builds, tests, gate and
+  verification, updates board, version and CHANGELOG, commits on the task
+  branch and reports.
+- After every return inspect `git status --short` and `git log --oneline -3`
+  in the worktree. A textual reply is not delivered work until the main model
+  applies and verifies it.
+- If the draft is unusable (no code or only a plan, wrong files, incomplete,
+  cannot apply, or applied code fails the gate), resume the same local
+  session or re-dispatch the same local model with a compact correction:
+  exact files, failure excerpt and next step; no whole transcript.
+- Fall back only for a recorded cause: model/service unavailable, harness
+  cannot dispatch or rejects it, or five failed code attempts on the same
+  task. Cloud/default fallback still needs explicit operator approval; record
+  the cause in the task report.
 - Keep at most one local-model subagent in flight, with one small scoped task
-  per dispatch and compact context.
+  per dispatch and compact context (relevant excerpts, not the whole repo).
+- Cloud/default developers keep the full tool-using workflow unchanged:
+  own worktree, edits, checks, gate, commits on the task branch and report.
 
 ## Starting a task
 
