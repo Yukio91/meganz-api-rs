@@ -4,6 +4,8 @@
 
 pub mod account;
 pub mod auth;
+pub mod node;
 
 pub use account::{AccountInfo, SessionInfo, SessionStatus, StorageMetrics};
 pub use auth::{AuthInfos, LogonSessionToken};
+pub use node::{FileAttribute, FileAttributeType, Node, NodeType};

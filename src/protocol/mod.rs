@@ -7,6 +7,7 @@
 pub mod account;
 pub mod auth;
 pub mod envelope;
+pub mod nodes;
 
 pub use account::{
     AccountInformationRequest, AccountInformationResponse, SessionHistoryRequest,
@@ -17,3 +18,4 @@ pub use auth::{
     PreloginResponse, TemporarySessionResponse,
 };
 pub use envelope::{decode_response, encode_request, ApiRequest};
+pub use nodes::{decrypt_share_key, GetNodesRequest, GetNodesResponse, RawNode, SharedKeyEntry};
