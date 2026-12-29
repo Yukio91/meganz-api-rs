@@ -6,28 +6,51 @@ use thiserror::Error;
 
 /// MEGA API result codes used by `meganz-api-rs`.
 pub mod api_code {
+    /// Success.
     pub const OK: i32 = 0;
+    /// Internal API error.
     pub const INTERNAL_ERROR: i32 = -1;
+    /// Bad arguments or malformed request.
     pub const BAD_ARGUMENTS: i32 = -2;
+    /// Transient API failure; the request may be retried.
     pub const REQUEST_FAILED_RETRY: i32 = -3;
+    /// Too many requests (rate limit).
     pub const TOO_MANY_REQUESTS: i32 = -4;
+    /// Permanent API failure.
     pub const REQUEST_FAILED_PERMANENTLY: i32 = -5;
+    /// Too many requests for a specific resource.
     pub const TOO_MANY_REQUESTS_FOR_RESOURCE: i32 = -6;
+    /// Resource access out of range.
     pub const RESOURCE_ACCESS_OUT_OF_RANGE: i32 = -7;
+    /// Resource expired.
     pub const RESOURCE_EXPIRED: i32 = -8;
+    /// Resource does not exist.
     pub const RESOURCE_NOT_EXISTS: i32 = -9;
+    /// Circular linkage detected.
     pub const CIRCULAR_LINKAGE: i32 = -10;
+    /// Access denied.
     pub const ACCESS_DENIED: i32 = -11;
+    /// Resource already exists.
     pub const RESOURCE_ALREADY_EXISTS: i32 = -12;
+    /// Request incomplete.
     pub const REQUEST_INCOMPLETE: i32 = -13;
+    /// Cryptographic error.
     pub const CRYPTOGRAPHIC_ERROR: i32 = -14;
+    /// Invalid or expired session id.
     pub const BAD_SESSION_ID: i32 = -15;
+    /// Resource blocked by an administrator.
     pub const RESOURCE_ADMINISTRATIVELY_BLOCKED: i32 = -16;
+    /// Storage quota exceeded.
     pub const QUOTA_EXCEEDED: i32 = -17;
+    /// Resource temporarily unavailable.
     pub const RESOURCE_TEMPORARILY_NOT_AVAILABLE: i32 = -18;
+    /// Too many connections on this resource.
     pub const TOO_MANY_CONNECTIONS_ON_THIS_RESOURCE: i32 = -19;
+    /// File could not be written.
     pub const FILE_COULD_NOT_BE_WRITTEN: i32 = -20;
+    /// File could not be read.
     pub const FILE_COULD_NOT_BE_READ: i32 = -21;
+    /// Invalid or missing application key.
     pub const INVALID_OR_MISSING_APPLICATION_KEY: i32 = -22;
     /// Login requires two-factor authentication.
     pub const TWO_FACTOR_AUTHENTICATION_REQUIRED: i32 = -26;
@@ -96,7 +119,12 @@ impl fmt::Display for TransportErrorKind {
 pub enum Error {
     /// The MEGA API returned an error code.
     #[error("MEGA API error {code} ({name})")]
-    Api { code: i32, name: &'static str },
+    Api {
+        /// Numeric MEGA API result code.
+        code: i32,
+        /// Static human-readable name of the result code.
+        name: &'static str,
+    },
 
     /// The HTTP transport failed; the detail is static and redacted.
     #[error("transport error ({kind}): {detail}")]

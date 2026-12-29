@@ -4,19 +4,60 @@
 //! MEGA's web client and SDK, following the feature set of the
 //! `MegaApiClient` C# library.
 //!
-//! The crate provides the cryptography layer, protocol DTOs, HTTP transport
-//! and the session lifecycle client.
+//! [`MegaClient`] is the public facade. Construct it from [`ClientOptions`]
+//! with [`MegaClient::new`], or inject a configured [`reqwest::Client`] with
+//! [`MegaClient::with_http_client`] for tests and custom transport
+//! configuration. Every asynchronous I/O method takes a
+//! [`tokio_util::sync::CancellationToken`] and propagates it to the HTTP
+//! transport and streaming loops.
+//!
+//! Public domain types such as [`Node`], [`AccountInfo`], [`PublicLink`],
+//! [`DownloadTarget`] and [`FileAttributeType`] are re-exported at the crate
+//! root. The [`client`], [`model`], [`error`], [`options`] and [`util`]
+//! modules are public; the crypto, protocol and transport layers are private
+//! implementation details.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use meganz_api_rs::{ClientOptions, Error, MegaClient};
+//! use tokio_util::sync::CancellationToken;
+//!
+//! # async fn example() -> Result<(), Error> {
+//! let client = MegaClient::new(ClientOptions::default())?;
+//! let cancel = CancellationToken::new();
+//! client
+//!     .login("user@example.invalid", "synthetic-passphrase", &cancel)
+//!     .await?;
+//! for node in client.nodes(&cancel).await? {
+//!     let _ = node.name();
+//! }
+//! client.logout(&cancel).await?;
+//! # Ok(())
+//! # }
+//! ```
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 pub mod client;
-pub mod crypto;
+// Internal layers keep public-style item visibility for tests and sibling
+// modules; they are not part of the crate's public API.
+#[allow(dead_code)]
+mod crypto;
 pub mod error;
 pub mod model;
 pub mod options;
-pub mod protocol;
-pub mod transport;
+#[allow(dead_code, unused_imports)]
+mod protocol;
+#[allow(dead_code, unused_imports)]
+mod transport;
 pub mod util;
 
-pub use client::MegaClient;
+pub use client::{DownloadTarget, MegaClient, PublicNode};
 pub use error::{api_code, api_code_name, Error, TransportErrorKind};
-pub use model::{AuthInfos, LogonSessionToken};
+pub use model::{
+    AccountInfo, AuthInfos, FileAttribute, FileAttributeType, LogonSessionToken, Node, NodeType,
+    PublicLink, PublicLinkKind, SessionInfo, SessionStatus, StorageMetrics,
+};
 pub use options::ClientOptions;

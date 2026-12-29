@@ -3,7 +3,6 @@
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
-use meganz_api_rs::transport::HttpTransport;
 use meganz_api_rs::{ClientOptions, Error, LogonSessionToken, MegaClient};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -92,8 +91,7 @@ impl MockServer {
             connect_timeout_ms: 5000,
             ..ClientOptions::default()
         };
-        let transport = HttpTransport::with_client(options, http).expect("test transport");
-        MegaClient::with_transport(transport)
+        MegaClient::with_http_client(options, http).expect("test client")
     }
 
     async fn requests(self) -> Vec<CapturedRequest> {

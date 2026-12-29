@@ -23,8 +23,10 @@ pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 30_000;
 /// Default connection timeout in milliseconds.
 pub const DEFAULT_CONNECT_TIMEOUT_MS: u64 = 10_000;
 
-/// Configuration of the MEGA client (the `MegaClient` facade lands in the
-/// protocol/client milestone).
+/// Configuration of the MEGA client.
+///
+/// Pass to [`crate::MegaClient::new`] or
+/// [`crate::MegaClient::with_http_client`].
 #[derive(Debug, Clone)]
 pub struct ClientOptions {
     /// Application key sent as the `ak` query parameter.

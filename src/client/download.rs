@@ -2,8 +2,8 @@
 //!
 //! [`MegaClient`] resolves a temporary download URL (`g`) for an owned file
 //! node, a public folder-share file node or a public file link, streams the
-//! encrypted content with bounded buffers, decrypts it with
-//! [`FileCipher::decrypt`] and verifies the MetaMac at end of stream.
+//! encrypted content with bounded buffers, decrypts it with the AES-CTR file
+//! cipher and verifies the MetaMac at end of stream.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -127,7 +127,7 @@ impl MegaClient {
     /// Downloads the file identified by `target` into memory.
     ///
     /// Resolves `g` with the active session, streams the encrypted response
-    /// body through [`FileCipher::decrypt`] with bounded buffers and verifies
+    /// body through the AES-CTR file cipher with bounded buffers and verifies
     /// the MetaMac at end of stream. For large files prefer
     /// [`MegaClient::download_to_file`] or [`MegaClient::download_to_writer`],
     /// which do not retain the whole plaintext in memory.
@@ -176,7 +176,7 @@ impl MegaClient {
     /// Downloads the file identified by `target` into `writer`.
     ///
     /// Streams the encrypted response body with bounded buffers, feeds each
-    /// slice through [`FileCipher::decrypt`], writes decrypted plaintext to
+    /// slice through the AES-CTR file cipher, writes decrypted plaintext to
     /// `writer` and flushes it before returning the number of plaintext bytes
     /// written. The MetaMac is verified at end of stream; a mismatch returns
     /// [`Error::ChecksumMismatch`] after the plaintext was written, so callers
