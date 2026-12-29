@@ -44,7 +44,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-117 | M5 | Public `MegaClient` facade and crate exports | done | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | done | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
-| T-120 | M5 | CI, release metadata and 0.1.0 readiness | planned | T-117, T-119, Q-001 |
+| T-120 | M5 | CI, release metadata and 0.1.0 readiness | in-progress | T-117, T-119 |
 
 ## M0 task details
 
@@ -76,12 +76,13 @@ T-117, T-118 and T-119 are completed and archived in
 
 ### T-120 - CI, release metadata and 0.1.0 readiness
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/release-readiness).
 - **Milestone:** M5.
-- **Blocker:** T-117, T-119, Q-001.
+- **Blocker:** T-117, T-119.
 - **Scope:** `.github/workflows/ci.yml`, `Cargo.toml`, `Cargo.lock`,
-  `CHANGELOG.md`, `README.md` (badges/metadata only if needed). Release
-  readiness: version becomes `0.1.0`; publication itself is owner-owned.
+  `CHANGELOG.md`, `README.md` (badges/metadata only if needed),
+  `docs/DECISIONS.md`, `docs/OPEN-QUESTIONS.md`. Release readiness: version
+  becomes `0.1.0`; publication itself is owner-owned.
 - **Acceptance:**
   - CI workflow runs fmt, clippy (`-D warnings`), tests and rustdoc on
     Ubuntu, Windows and macOS with stable Rust, plus a Rust 1.80 MSRV check;
@@ -96,5 +97,5 @@ T-117, T-118 and T-119 are completed and archived in
     verification pass.
   - Handoff notes list the owner-only release steps (create GitHub repo,
     push `main`/tag, `cargo publish`), with no credentials in the repository.
-- **Notes:** Q-001 must be answered before this task starts; if not, stop
-  and report.
+- **Notes:** Q-001 and Q-002 are answered and recorded in D-014/D-015;
+  publication, tagging and pushing remain owner-only actions.
