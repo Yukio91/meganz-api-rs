@@ -43,7 +43,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-116 | M4 | File attribute (thumbnail/preview) download | done | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | done | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | done | T-117 |
-| T-119 | M5 | README, usage guide and rustdoc examples | in-progress | T-117 |
+| T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | planned | T-117, T-119, Q-001 |
 
 ## M0 task details
@@ -71,27 +71,8 @@ T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 
 ## M5 - Facade, integration, docs and release readiness
 
-T-117 and T-118 are completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-119 - README, usage guide and rustdoc examples
-
-- **Status:** in-progress (branch: feat/usage-docs).
-- **Milestone:** M5.
-- **Blocker:** T-117.
-- **Scope:** `README.md`, `docs/USAGE.md`, `src/lib.rs` (rustdoc text only;
-  supervisor co-owns), doc examples. Docs-only: no version bump and no
-  changelog entry unless the supervisor instructs otherwise.
-- **Acceptance:**
-  - README explains what `meganz-api-rs` is, supported features/parity, install
-    and quickstart (compile-checked `no_run` example), authentication
-    (including MFA code passed as `mfa`), public links, account checker
-    boundary, MSRV and license/attribution.
-  - `docs/USAGE.md` documents async usage, cancellation tokens, error
-    handling, link/transfer flows and security notes (redaction, secret
-    handling, no logging of sensitive data).
-  - No hard-coded credentials, private links, machine-local paths or claims
-    not backed by code; rustdoc examples compile under `cargo test --doc`.
-- **Notes:** coordinate README changes with T-120 metadata if needed.
+T-117, T-118 and T-119 are completed and archived in
+`docs/TASKS-ARCHIVE.md`.
 
 ### T-120 - CI, release metadata and 0.1.0 readiness
 
