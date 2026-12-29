@@ -42,7 +42,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-115 | M4 | Chunked upload and node creation | done | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | done | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | done | T-101..T-116, T-121, T-122 |
-| T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
+| T-118 | M5 | Offline end-to-end integration suite | done | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | planned | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | planned | T-117, T-119, Q-001 |
 
@@ -71,28 +71,7 @@ T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 
 ## M5 - Facade, integration, docs and release readiness
 
-T-117 is completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-118 - Offline end-to-end integration suite
-
-- **Status:** planned (branch: -).
-- **Milestone:** M5.
-- **Blocker:** T-117.
-- **Scope:** `tests/e2e_mock.rs`, `tests/support/**`. Tests-only: no version
-  bump and no changelog entry. Any product bug found becomes a fix inside
-  scope only if the supervisor approves; otherwise a new board task.
-- **Acceptance:**
-  - A reusable loopback mock MEGA server helper drives scripted multi-request
-    scenarios with request assertions and deterministic responses.
-  - End-to-end scenarios cover: prelogin v1 and v2 + login with MFA ->
-    nodes with `^!keys` and shared node -> create folder -> rename -> move ->
-    delete (trash and permanent) -> file link export/resolution -> folder
-    link export/resolution (legacy and migrated paths) -> upload/download
-    roundtrip across chunk boundaries -> hashcash 402/`-27` handshake ->
-    retry after `-3` -> cancellation.
-  - All tests run offline, deterministic, no sleeps for synchronization,
-    no live accounts, and complete well within the gate budget.
-- **Notes:** tests-only task; keep the mock helpers local to `tests/`.
+T-117 and T-118 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-119 - README, usage guide and rustdoc examples
 

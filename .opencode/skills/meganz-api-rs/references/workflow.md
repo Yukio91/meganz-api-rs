@@ -17,6 +17,22 @@ authoritative if this reference and the rules disagree.
   acceptance criteria, decisions and canon; verdict `APPROVE`,
   `CHANGES_REQUESTED`, or `HUMAN_REVIEW_REQUIRED`; max 2 rounds per task.
 
+## Context economy and delegation
+
+- Do not read large files end to end. Start with `Select-String`, ripgrep or
+  `git grep`, then read only the matching line ranges or small excerpts needed
+  for the current step. Grep tests, protocol DTOs and docs for symbols and
+  fixture constants instead of loading whole modules.
+- Split work into subtasks and use subagents for context-heavy or independent
+  parts: `explore` agents for read-only inventories and wire/fixture recipes,
+  and the local model worker for self-contained code drafts under the rules
+  below. Give each child a narrow question, relevant paths and a word limit;
+  ask for file:line references and concise recipes instead of raw file dumps.
+- Keep only summaries and decisions in the main session; the main model owns
+  integration, edits, tests, gate and commits. Prefer several small dispatches
+  (or parallel read-only explorers) over one broad task that floods the main
+  context and triggers repeated compaction.
+
 ## Local model workers
 
 - Use the local Rust coder model (`ollama/rust-coder:latest`) for delegated
