@@ -44,8 +44,9 @@ uploads accept bytes or file paths and do not support non-seekable streams
 
 ## Installation
 
-The crate is pre-release (`0.0.x`); crates.io publication is tracked on the
-task board. Until a release is published, depend on the repository:
+The crate is prepared for its `0.1.0` release; crates.io publication, tag
+creation and pushing remain owner steps. Until a release is published, depend
+on the repository:
 
 ```toml
 [dependencies]
@@ -196,6 +197,17 @@ Quality gate and worktree helper (Windows PowerShell 5.1+):
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\gate.ps1 -BaseBranch develop
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\new-worktree.ps1 -Name <task-slug> -Base develop
 ```
+
+## Release handoff (owner-only)
+
+Preparing a release in the repository does not publish it. The owner performs
+these steps with their own credentials; no tokens or credentials belong in the
+repository or CI:
+
+1. Create the GitHub repository `Yukio91/meganz-api-rs` if it does not exist.
+2. Push `main` and push the `v0.1.0` tag.
+3. Run `cargo publish` from an authenticated crates.io environment.
+4. Verify the crates.io and docs.rs pages after propagation.
 
 ## Contributing workflow
 

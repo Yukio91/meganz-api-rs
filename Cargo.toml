@@ -1,11 +1,13 @@
 [package]
 name = "meganz-api-rs"
-version = "0.0.20"
+version = "0.1.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.80"
+authors = ["Yukio91"]
 description = "Unofficial async Rust client library for the MEGA cloud storage API"
 repository = "https://github.com/Yukio91/meganz-api-rs"
+readme = "README.md"
 keywords = ["mega", "cloud", "storage", "api", "encryption"]
 categories = ["api-bindings", "asynchronous", "cryptography"]
 
