@@ -34,6 +34,12 @@ stays binding in full while this skill is loaded.
   endpoints, accounts or production databases.
 - Slice before work; one board task per branch/worktree; run the gate and
   wait for `GATE PASSED`; never merge or push from a developer task.
+- Protect the main context: do not read large files whole; locate material
+  with search (`Select-String`/ripgrep) and read only targeted excerpts. Split
+  broad research, fixture inventories and self-contained drafts into
+  subagents so bulky tool output stays in child sessions and only concise
+  summaries return to the main session. Keep integration, verification and
+  commits in the main session (see `references/workflow.md`).
 - Delegate Rust code writing to the local `ollama/rust-coder:latest` worker;
   cloud or default subagents need explicit operator approval. A local worker
   writes code only (code, patch or diff as text): the main model applies it,
