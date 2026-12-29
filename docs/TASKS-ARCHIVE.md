@@ -498,6 +498,27 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** final API naming is an accepted contract; record the finalized
   naming/streaming shape in D-002 or a new decision entry.
 
+### T-118 - Offline end-to-end integration suite
+
+- **Status:** done. Canon: commit `7827f23` on `feat/e2e-suite`; 9 new e2e mock tests, 326 total; gate `GATE PASSED`; version 0.0.20.
+- **Milestone:** M5.
+- **Blocker:** T-117.
+- **Scope:** `tests/e2e_mock.rs`, `tests/support/**`. Tests-only: no version
+  bump and no changelog entry. Any product bug found becomes a fix inside
+  scope only if the supervisor approves; otherwise a new board task.
+- **Acceptance:**
+  - A reusable loopback mock MEGA server helper drives scripted multi-request
+    scenarios with request assertions and deterministic responses.
+  - End-to-end scenarios cover: prelogin v1 and v2 + login with MFA ->
+    nodes with `^!keys` and shared node -> create folder -> rename -> move ->
+    delete (trash and permanent) -> file link export/resolution -> folder
+    link export/resolution (legacy and migrated paths) -> upload/download
+    roundtrip across chunk boundaries -> hashcash 402/`-27` handshake ->
+    retry after `-3` -> cancellation.
+  - All tests run offline, deterministic, no sleeps for synchronization,
+    no live accounts, and complete well within the gate budget.
+- **Notes:** tests-only task; keep the mock helpers local to `tests/`.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
