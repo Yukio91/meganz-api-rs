@@ -2,9 +2,10 @@
 //!
 //! [`MegaClient`] owns the HTTP transport, the mutable session state, the
 //! cached `^!keys` user attribute state and cached node state. Session
-//! lifecycle operations live in the private `session` module, `^!keys`
-//! operations in `keys`, node queries in `nodes`, node mutations in
-//! `mutations`, public link operations in `links`, chunked uploads in
+//! lifecycle operations live in the private `session` module, account
+//! information and session history in `account`, `^!keys` operations in
+//! `keys`, node queries in `nodes`, node mutations in `mutations`, public
+//! link operations in `links`, downloads in `download`, chunked uploads in
 //! `upload` and file attribute downloads in `attributes`.
 
 mod account;
@@ -34,9 +35,14 @@ use crate::transport::HttpTransport;
 
 /// High-level asynchronous MEGA API client.
 ///
-/// The client owns the HTTP transport and the current session state. It is
-/// constructed from [`ClientOptions`] with [`MegaClient::new`], or around an
-/// existing [`HttpTransport`] with [`MegaClient::with_transport`].
+/// The client owns the HTTP transport, session state, cached `^!keys` state
+/// and cached node state. Construct it from [`ClientOptions`] with
+/// [`MegaClient::new`], or from options and a caller-supplied
+/// [`reqwest::Client`] with [`MegaClient::with_http_client`].
+///
+/// Every asynchronous I/O method takes a
+/// [`tokio_util::sync::CancellationToken`] and propagates it to the transport
+/// and streaming loops.
 pub struct MegaClient {
     transport: HttpTransport,
     web_base_url: String,
@@ -58,12 +64,46 @@ impl MegaClient {
         Ok(client)
     }
 
+    /// Builds a client from `options` around a caller-supplied HTTP client.
+    ///
+    /// The injected [`reqwest::Client`] is used unchanged for every API
+    /// request, download, upload and file attribute request; base URL,
+    /// application key, retry policy, hashcash limit and request timeout come
+    /// from `options`. This is intended for tests (for example with a loopback
+    /// server and `no_proxy`) and callers that need custom TLS or proxy
+    /// configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidInput`] when `options.api_base_url` cannot be
+    /// parsed as a URL.
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::{ClientOptions, Error, MegaClient};
+    ///
+    /// # fn example() -> Result<(), Error> {
+    /// let http = reqwest::Client::builder()
+    ///     .no_proxy()
+    ///     .build()
+    ///     .map_err(|_| Error::InvalidInput("failed to build HTTP client".to_owned()))?;
+    /// let client = MegaClient::with_http_client(ClientOptions::default(), http)?;
+    /// let _ = client.is_logged_in();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_http_client(options: ClientOptions, http: reqwest::Client) -> Result<Self, Error> {
+        let web_base_url = options.web_base_url.clone();
+        let mut client = Self::with_transport(HttpTransport::with_client(options, http)?);
+        client.web_base_url = web_base_url;
+        Ok(client)
+    }
+
     /// Builds a client around an existing transport.
     ///
-    /// This is useful for tests and callers that configure a custom HTTP
-    /// client. Public link export uses [`DEFAULT_WEB_BASE_URL`] unless the
-    /// client was built with [`MegaClient::new`] and custom options.
-    pub fn with_transport(transport: HttpTransport) -> Self {
+    /// Public link export uses [`DEFAULT_WEB_BASE_URL`] unless the client was
+    /// built with [`MegaClient::new`] or [`MegaClient::with_http_client`] and
+    /// custom options.
+    fn with_transport(transport: HttpTransport) -> Self {
         Self {
             transport,
             web_base_url: DEFAULT_WEB_BASE_URL.to_owned(),

@@ -2,7 +2,7 @@
 //!
 //! [`MegaClient::upload_bytes`] and [`MegaClient::upload_file`] reserve a
 //! temporary upload URL with `u`, encrypt the plaintext with a random 128-bit
-//! file key and 8-byte IV using [`FileCipher::encrypt`], POST encrypted packs
+//! file key and 8-byte IV using AES-CTR file encryption, POST encrypted packs
 //! to `<uploadUrl>/<offset>` and finally create the file node with `p`.
 
 use std::path::Path;
@@ -67,9 +67,10 @@ impl MegaClient {
     ///
     /// The upload reserves a temporary URL with `u` (`{"a":"u","s":size}`),
     /// generates a random 16-byte file key and 8-byte IV, encrypts `bytes`
-    /// with [`FileCipher::encrypt`], and POSTs encrypted packs derived from
-    /// [`chunk_pack_sizes`] (honoring [`crate::ClientOptions::chunks_pack_size`])
-    /// to `<url>/<chunk_start>` as `application/octet-stream`. An empty pack
+    /// with AES-CTR file encryption, and POSTs encrypted packs derived from
+    /// the chunk pack sizes (honoring
+    /// [`crate::ClientOptions::chunks_pack_size`]) to
+    /// `<url>/<chunk_start>` as `application/octet-stream`. An empty pack
     /// response means success; a 27-byte base64-decoded response is the
     /// completion handle; a numeric response is treated as an upload API code.
     /// Retryable pack failures (`-3`, `-4`, `-5` and sanitized transport
@@ -80,7 +81,7 @@ impl MegaClient {
     /// When `modification_date` is `Some(seconds)`, the encrypted attributes
     /// carry the file name and a fingerprint computed from the plaintext with
     /// that modification date; otherwise only the name is stored. The full
-    /// 32-byte file key built with [`build_full_key`] is encrypted with the
+    /// 32-byte file key (file key, IV and MetaMac) is encrypted with the
     /// account master key and sent with `p` as a type `0` node, and the first
     /// decodable created node is returned.
     ///

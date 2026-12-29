@@ -3,6 +3,27 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.20 - 2026-12-29
+
+- Finalized the public `MegaClient` facade and crate exports: the crate root
+  re-exports `MegaClient`, `DownloadTarget`, `PublicNode`, all public model
+  types, `ClientOptions`, `Error`, `TransportErrorKind`, `api_code` and
+  `api_code_name`; the internal `crypto`, `protocol` and `transport` modules
+  are now private so wire DTOs and unredacted helpers are no longer public
+  API.
+- Added `MegaClient::with_http_client(ClientOptions, reqwest::Client)` for
+  tests and callers with custom HTTP clients; the transport-based constructor
+  is crate-private.
+- Enabled `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]`, documented
+  all remaining public items (`api_code` constants, `Error::Api` fields and
+  `ClientOptions`), refreshed crate/options docs and added a compile-checked
+  crate-level example.
+- Added facade tests for crate-root exports, constructor validation, injected
+  loopback HTTP-client wiring with redacted session secrets and cancellation;
+  updated existing integration tests to construct the client through the
+  facade. Recorded the final API contract in D-013 and updated the parity
+  table.
+
 ## 0.0.19 - 2026-12-29
 
 - Added `MegaClient::download_file_attribute` for thumbnail and preview

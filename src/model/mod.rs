@@ -1,6 +1,7 @@
 //! Public domain model types.
 //!
-//! Model types are plain data and perform no I/O.
+//! Model types are plain data and perform no I/O. All public types in this
+//! module are also re-exported at the crate root.
 
 pub mod account;
 pub mod auth;

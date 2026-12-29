@@ -41,7 +41,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-114 | M4 | Streaming download with checksum verification | done | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | done | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | done | T-103, T-105, T-107 |
-| T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
+| T-117 | M5 | Public `MegaClient` facade and crate exports | done | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | planned | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | planned | T-117, T-119, Q-001 |
@@ -71,33 +71,7 @@ T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 
 ## M5 - Facade, integration, docs and release readiness
 
-### T-117 - Public `MegaClient` facade and crate exports
-
-- **Status:** planned (branch: -).
-- **Milestone:** M5.
-- **Blocker:** T-101..T-116, T-121, T-122.
-- **Scope:** `src/client/mod.rs`, `src/lib.rs`, `src/model/mod.rs`,
-  `src/error.rs`, `src/options.rs`, `docs/DECISIONS.md` (only if a new
-  contract decision is required; supervisor co-owns), tests and doc examples.
-  Owns version bump 0.0.20.
-- **Acceptance:**
-  - `MegaClient` facade constructible from `ClientOptions` (and injectable
-    HTTP client for tests) exposes every parity-table method: auth infos,
-    login variants, anonymous, token restore, logout, recovery key, account
-    info, session history, nodes/children, create/rename/move/delete, links,
-    download, upload and file attributes; every public async I/O method takes
-    `&CancellationToken`.
-  - Crate root re-exports the documented public API; no internal protocol
-    DTOs leak unintentionally; every public item has rustdoc; crate-level
-    lints forbid unsafe code; rustdoc examples are compile-checked
-    (`no_run` where they show network calls) and `cargo doc` is warning-free.
-  - Parity table in `references/architecture.md` updated with final method
-    names; missing/extra behavior recorded in `docs/DECISIONS.md` and
-    reflected in task rows if follow-up work appears.
-  - Unit/doc tests cover facade wiring and redaction; `cargo test` and gate
-    green.
-- **Notes:** final API naming is an accepted contract; record the finalized
-  naming/streaming shape in D-002 or a new decision entry.
+T-117 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-118 - Offline end-to-end integration suite
 

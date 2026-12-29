@@ -470,6 +470,34 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** thumbnails/previews are optional parity feature from
   `MegaApiClient`; payload remains in-memory (small by design).
 
+### T-117 - Public `MegaClient` facade and crate exports
+
+- **Status:** done. Canon: commit `12be4cf` on `feat/facade-exports`; 5 new tests (3 facade integration, 2 doc examples), 317 total; gate `GATE PASSED`; version 0.0.20.
+- **Milestone:** M5.
+- **Blocker:** T-101..T-116, T-121, T-122.
+- **Scope:** `src/client/mod.rs`, `src/lib.rs`, `src/model/mod.rs`,
+  `src/error.rs`, `src/options.rs`, `docs/DECISIONS.md` (only if a new
+  contract decision is required; supervisor co-owns), tests and doc examples.
+  Owns version bump 0.0.20.
+- **Acceptance:**
+  - `MegaClient` facade constructible from `ClientOptions` (and injectable
+    HTTP client for tests) exposes every parity-table method: auth infos,
+    login variants, anonymous, token restore, logout, recovery key, account
+    info, session history, nodes/children, create/rename/move/delete, links,
+    download, upload and file attributes; every public async I/O method takes
+    `&CancellationToken`.
+  - Crate root re-exports the documented public API; no internal protocol
+    DTOs leak unintentionally; every public item has rustdoc; crate-level
+    lints forbid unsafe code; rustdoc examples are compile-checked
+    (`no_run` where they show network calls) and `cargo doc` is warning-free.
+  - Parity table in `references/architecture.md` updated with final method
+    names; missing/extra behavior recorded in `docs/DECISIONS.md` and
+    reflected in task rows if follow-up work appears.
+  - Unit/doc tests cover facade wiring and redaction; `cargo test` and gate
+    green.
+- **Notes:** final API naming is an accepted contract; record the finalized
+  naming/streaming shape in D-002 or a new decision entry.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

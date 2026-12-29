@@ -3,8 +3,6 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use meganz_api_rs::crypto::encrypt_key;
-use meganz_api_rs::transport::HttpTransport;
 use meganz_api_rs::util::{base64_decode, base64_url_encode};
 use meganz_api_rs::{AuthInfos, ClientOptions, Error, LogonSessionToken, MegaClient};
 use serde_json::Value;
@@ -34,6 +32,21 @@ fn fixed_key(encoded: &str) -> [u8; 16] {
     let mut key = [0u8; 16];
     key.copy_from_slice(&bytes);
     key
+}
+
+fn encrypt_key(data: &[u8], key: &[u8]) -> Result<Vec<u8>, &'static str> {
+    use aes::cipher::generic_array::GenericArray;
+    use aes::cipher::{BlockEncrypt, KeyInit};
+
+    if data.len() % 16 != 0 || key.len() != 16 {
+        return Err("invalid synthetic AES input");
+    }
+    let cipher = aes::Aes128::new_from_slice(key).map_err(|_| "invalid synthetic AES key")?;
+    let mut output = data.to_vec();
+    for chunk in output.chunks_exact_mut(16) {
+        cipher.encrypt_block(GenericArray::from_mut_slice(chunk));
+    }
+    Ok(output)
 }
 
 fn mpi_bytes(data: &[u8]) -> Vec<u8> {
@@ -161,8 +174,7 @@ impl MockServer {
             connect_timeout_ms: 5000,
             ..ClientOptions::default()
         };
-        let transport = HttpTransport::with_client(options, http).expect("test transport");
-        MegaClient::with_transport(transport)
+        MegaClient::with_http_client(options, http).expect("test client")
     }
 
     async fn requests(self) -> Vec<CapturedRequest> {
