@@ -1,6 +1,7 @@
 //! Node list (`f`) request/response DTOs and share-key decoding.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use zeroize::Zeroizing;
@@ -183,6 +184,66 @@ impl GetNodesResponse {
             }
         }
         keys
+    }
+}
+
+/// Request to resolve a file attribute download URL (`ufa`).
+///
+/// Serializes to `{"a":"ufa","ssl":2,"r":1,"fah":"<handle>"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DownloadFileAttributeRequest {
+    #[serde(rename = "a")]
+    action: String,
+    #[serde(rename = "ssl")]
+    ssl: i32,
+    #[serde(rename = "r")]
+    r: i32,
+    #[serde(rename = "fah")]
+    handle: String,
+}
+
+impl DownloadFileAttributeRequest {
+    /// Creates a file attribute URL request for `handle`.
+    pub fn new(handle: impl Into<String>) -> Self {
+        Self {
+            action: "ufa".to_owned(),
+            ssl: 2,
+            r: 1,
+            handle: handle.into(),
+        }
+    }
+
+    /// Returns the opaque file attribute handle (`fah`).
+    pub fn handle(&self) -> &str {
+        &self.handle
+    }
+}
+
+impl From<DownloadFileAttributeRequest> for ApiRequest {
+    fn from(req: DownloadFileAttributeRequest) -> Self {
+        ApiRequest::new(req.action)
+            .field("ssl", req.ssl)
+            .field("r", req.r)
+            .field("fah", req.handle)
+    }
+}
+
+/// Response of the file attribute download URL request (`ufa`).
+///
+/// Wire field `p` is the temporary attribute URL. [`fmt::Debug`] redacts the
+/// URL.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadFileAttributeResponse {
+    /// Temporary file attribute URL (`p`).
+    #[serde(rename = "p")]
+    pub url: String,
+}
+
+impl fmt::Debug for DownloadFileAttributeResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DownloadFileAttributeResponse")
+            .field("url", &"<redacted>")
+            .finish()
     }
 }
 
@@ -571,5 +632,40 @@ mod tests {
         let error = decrypt_share_key(&long, &master_key).expect_err("32-byte share key");
         assert!(matches!(error, Error::Crypto(_)));
         assert!(!error.to_string().contains(&long));
+    }
+
+    #[test]
+    fn download_file_attribute_request_encodes_wire_fields() {
+        let request = DownloadFileAttributeRequest::new("TESTHANDLE");
+        assert_eq!(request.handle(), "TESTHANDLE");
+        assert_eq!(
+            serde_json::to_value(&request).expect("request JSON"),
+            json!({"a": "ufa", "ssl": 2, "r": 1, "fah": "TESTHANDLE"})
+        );
+        let encoded = encode_request(&request).expect("encode request");
+        let parsed: Value = serde_json::from_str(&encoded).expect("envelope JSON");
+        assert_eq!(
+            parsed,
+            json!([{"a": "ufa", "ssl": 2, "r": 1, "fah": "TESTHANDLE"}])
+        );
+        assert_eq!(
+            serde_json::to_value(ApiRequest::from(request)).expect("api request"),
+            json!({"a": "ufa", "ssl": 2, "r": 1, "fah": "TESTHANDLE"})
+        );
+    }
+
+    #[test]
+    fn download_file_attribute_response_parses_url_and_redacts_debug() {
+        let payload = json!({"p": "https://attr.example.invalid/session"});
+        let response: DownloadFileAttributeResponse =
+            serde_json::from_value(payload).expect("response");
+        assert_eq!(response.url, "https://attr.example.invalid/session");
+        let debug = format!("{response:?}");
+        assert!(debug.contains("<redacted>"));
+        assert!(!debug.contains("attr.example.invalid"));
+        assert!(serde_json::from_value::<DownloadFileAttributeResponse>(json!({})).is_err());
+        assert!(
+            serde_json::from_value::<DownloadFileAttributeResponse>(json!({"p": null})).is_err()
+        );
     }
 }

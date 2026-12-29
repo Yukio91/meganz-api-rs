@@ -3,6 +3,21 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.19 - 2026-12-29
+
+- Added `MegaClient::download_file_attribute` for thumbnail and preview
+  downloads: validates the file node, key material and session before
+  requests, returns `Ok(None)` when the node has no attribute of the requested
+  `FileAttributeType`, resolves the handle with `ufa`
+  (`{"a":"ufa","ssl":2,"r":1,"fah":"<handle>"}`), POSTs the raw 8-byte handle
+  to `<url>/0`, verifies the 8-byte handle header and little-endian payload
+  size, and decrypts the payload with AES-CBC zero IV using the node key.
+- Added `ufa` request/response DTOs in `src/protocol/nodes.rs` with a redacted
+  URL `Debug` implementation.
+- Added offline loopback tests for thumbnail and preview downloads, missing
+  attributes, URL/handle/size/alignment mismatches, malformed responses,
+  sanitized transport errors, validation before requests and cancellation.
+
 ## 0.0.18 - 2026-12-29
 
 - Added `MegaClient::upload_file` and `MegaClient::upload_bytes` for chunked
