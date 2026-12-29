@@ -17,6 +17,12 @@
 //! modules are public; the crypto, protocol and transport layers are private
 //! implementation details.
 //!
+//! The crate covers prelogin v1/v2 authentication with optional MFA one-time
+//! codes, anonymous sessions, account and session queries, node management,
+//! public link export and resolution, chunked uploads, streaming and atomic
+//! downloads, and file attribute downloads. See the repository README and
+//! `docs/USAGE.md` for the feature overview, usage guide and security notes.
+//!
 //! # Example
 //!
 //! ```no_run
@@ -61,3 +67,11 @@ pub use model::{
     PublicLink, PublicLinkKind, SessionInfo, SessionStatus, StorageMetrics,
 };
 pub use options::ClientOptions;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../docs/USAGE.md")]
+struct UsageGuideDoctests;
