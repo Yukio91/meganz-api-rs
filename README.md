@@ -44,8 +44,9 @@ uploads accept bytes or file paths and do not support non-seekable streams
 
 ## Installation
 
-The crate is pre-release (`0.0.x`); crates.io publication is tracked on the
-task board. Until a release is published, depend on the repository:
+The crate is prepared for its `0.1.0` release; crates.io publication, tag
+creation and pushing remain owner steps. Until a release is published, depend
+on the repository:
 
 ```toml
 [dependencies]

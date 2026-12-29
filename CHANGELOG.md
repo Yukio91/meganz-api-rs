@@ -3,6 +3,34 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.1.0 - 2026-12-29
+
+First minor release, consolidating all `0.0.1`-`0.0.20` work.
+
+### Added
+
+- Asynchronous MEGA client covering prelogin and password/MFA sessions,
+  session restore, anonymous login, account quota and session history.
+- Node and folder operations: flat listings, children, `^!keys` sharing,
+  create, rename, move and trash/permanent delete.
+- Public link parsing, export and resolution for files and folders.
+- Streaming and in-memory downloads with MetaMac verification, atomic file
+  download, chunked uploads from bytes or files and thumbnail/preview
+  attribute downloads.
+- Bounded transport retries with backoff, hashcash challenge support,
+  request timeouts, cancellation tokens and redacted errors.
+- Offline loopback integration suite, compile-checked rustdoc examples and a
+  usage guide.
+
+### Changed
+
+- Finalized the public `MegaClient` facade and crate-root exports under
+  semantic versioning; wire DTOs and internal crypto/transport modules are
+  private (D-013).
+- Release metadata now declares the `Yukio91` author, package readme and
+  version `0.1.0`; CI checks fmt, clippy, tests and docs on Linux, Windows,
+  macOS and Rust 1.80 MSRV without secrets (D-014, D-015).
+
 ## 0.0.20 - 2026-12-29
 
 - Finalized the public `MegaClient` facade and crate exports: the crate root

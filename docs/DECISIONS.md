@@ -263,3 +263,31 @@ wire format or workflow rule.
   stable 0.1.0 facade contract. `cargo doc` with warnings denied and
   `#![warn(missing_docs)]` keep the public surface documented, and
   `#![forbid(unsafe_code)]` enforces the unsafe-code ban crate-wide.
+
+## D-014 - Release metadata for 0.1.0
+
+- **Status:** accepted (2026-12-29)
+- **Context:** Q-001 asked for the crates.io author strings and copyright line
+  before release readiness could be completed. The repository name, crate
+  name and commit identity were already fixed by D-011 and D-012.
+- **Decision:** `Cargo.toml` declares `authors = ["Yukio91"]` without an
+  email address. `LICENSE` keeps `Copyright (c) 2026 meganz-api-rs
+  contributors` alongside the upstream gpailler attribution. Preparing
+  version `0.1.0`, CI and package metadata is allowed; creating the GitHub
+  repository, pushing, tagging and `cargo publish` remain owner-only actions.
+- **Consequences:** Package metadata carries the owner name only; no noreply
+  email is published in the author field. T-120 completes locally without
+  publishing or pushing.
+
+## D-015 - Offline-only test policy
+
+- **Status:** accepted (2026-12-29)
+- **Context:** Q-002 asked whether 0.1.0 keeps all tests offline or adds
+  environment-gated live smoke tests against a dedicated account.
+- **Decision:** All automated tests, gate runs and CI jobs stay strictly
+  offline and deterministic. Tests use loopback HTTP servers and synthetic
+  fixtures only; no live MEGA accounts, credentials or opt-in live tests are
+  added to the repository.
+- **Consequences:** CI requires no secrets and can run on every push and pull
+  request. Any manual live validation is an owner-run activity outside the
+  automated test suite.
