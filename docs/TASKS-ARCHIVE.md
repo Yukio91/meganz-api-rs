@@ -416,6 +416,37 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** streaming GET errors sanitized per D-005; never log file
   content or keys.
 
+### T-115 - Chunked upload and node creation
+
+- **Status:** done. Canon: commit `0b621fd` on `feat/upload-chunked`; 31 new tests, 295 total; gate `GATE PASSED`; version 0.0.18.
+- **Milestone:** M4.
+- **Blocker:** T-103, T-105, T-107.
+- **Scope:** `src/client/upload.rs`, `src/client/mod.rs`,
+  `src/protocol/transfer.rs`, `src/protocol/mod.rs`, `src/transport/mod.rs`,
+  `src/transport/http.rs` (raw upload POST), tests. Owns version bump
+  0.0.18.
+- **Acceptance:**
+  - `upload_file(path, parent)` and `upload_bytes(name, bytes, parent,
+    modification_date)` validate parent not a file/public node and session
+    present before requests; file entry point reads size/metadata from the
+    path.
+  - Flow: `u` `{s:size}` -> upload URL; random 16-byte file key + 8-byte iv;
+    `FileCipher::encrypt`; pack sizes from `chunk_pack_sizes` honoring
+    `ClientOptions::chunks_pack_size`; POST each pack to
+    `<url>/<chunk_start>`; empty body success, 27-byte decoded completion
+    handle accepted, numeric responses treated as API errors; retry whole
+    upload on `-3`/`-4`/`-5`/transport failure with bounded attempts/backoff.
+  - Attributes include name and fingerprint from plaintext CRC sampling +
+    optional modification date, encrypted with file key; full key built with
+    `build_full_key` and encrypted with master key; create file node `p`
+    with completion handle, type 0, attributes and encrypted key; decode and
+    return created node.
+  - Loopback mock upload server reassembles ciphertext by offsets, decrypts
+    and compares plaintext and MetaMac, asserts create-node JSON fields and
+    tests retry restart from byte 0 and cancellation cleanup.
+- **Notes:** non-seekable stream uploads out of scope (D-010); no temp files
+  left behind.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

@@ -273,6 +273,94 @@ impl HttpTransport {
         }
     }
 
+    /// POSTs raw upload bytes to a resolved upload URL.
+    ///
+    /// The request is sent with `Content-Type: application/octet-stream` and
+    /// carries no session query parameters; redirects are not followed. Only
+    /// absolute `http` and `https` URLs with a host are accepted; any other
+    /// input returns a sanitized request error. Sending the request and
+    /// reading the complete response are bounded by
+    /// [`ClientOptions::request_timeout_ms`] and cancellation. Non-2xx
+    /// statuses return an [`Error::Transport`] with
+    /// [`TransportErrorKind::HttpStatus`]. The call is not retried here.
+    /// Errors never include the URL, query string, headers, body or
+    /// ciphertext.
+    pub(crate) async fn post_raw(
+        &self,
+        url: &str,
+        body: Bytes,
+        cancel: &CancellationToken,
+    ) -> Result<Bytes, Error> {
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let parsed = Url::parse(url)
+            .map_err(|_| Error::transport(TransportErrorKind::Request, "invalid upload URL"))?;
+        if !matches!(parsed.scheme(), "http" | "https")
+            || !parsed.host_str().is_some_and(|host| !host.is_empty())
+        {
+            return Err(Error::transport(
+                TransportErrorKind::Request,
+                "invalid upload URL",
+            ));
+        }
+
+        let send = async {
+            let response = self
+                .client
+                .post(parsed)
+                .header(CONTENT_TYPE, "application/octet-stream")
+                .body(body)
+                .send()
+                .await
+                .map_err(map_reqwest_error)?;
+            let status = response.status();
+            if !status.is_success() {
+                return Err(Error::transport(
+                    TransportErrorKind::HttpStatus(status.as_u16()),
+                    "unexpected HTTP status",
+                ));
+            }
+            response.bytes().await.map_err(map_reqwest_error)
+        };
+
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(Error::Cancelled),
+            result = tokio::time::timeout(self.request_timeout, send) => match result {
+                Ok(result) => result,
+                Err(_) => Err(Error::transport(
+                    TransportErrorKind::Timeout,
+                    "request timed out",
+                )),
+            },
+        }
+    }
+
+    /// Returns the configured upload pack size in bytes (`-1` packs all
+    /// chunks into one fragment).
+    pub(crate) fn chunks_pack_size(&self) -> i64 {
+        self.options.chunks_pack_size
+    }
+
+    /// Returns the backoff to wait after failed upload attempt `attempt`
+    /// (1-based), or `None` when the upload retry budget is exhausted.
+    pub(crate) fn upload_retry_delay(&self, attempt: u32) -> Option<Duration> {
+        if attempt >= self.options.max_attempts {
+            return None;
+        }
+        self.options.retry_delay(attempt)
+    }
+
+    /// Waits for an upload retry delay while honoring cancellation.
+    pub(crate) async fn wait_upload_retry(
+        &self,
+        delay: Duration,
+        cancel: &CancellationToken,
+    ) -> Result<(), Error> {
+        wait_retry_delay(delay, cancel).await
+    }
+
     async fn execute_attempt(
         &self,
         url: &Url,
@@ -1742,5 +1830,194 @@ mod tests {
             .expect("server bounded")
             .expect("server task");
         assert_eq!(request.method, "GET");
+    }
+
+    #[tokio::test]
+    async fn post_raw_sends_octet_stream_body_without_query() {
+        let response = http_response(
+            "200 OK",
+            &[("Content-Type", "text/plain")],
+            b"completion-handle",
+        );
+        let (addr, server) = spawn_single_server(response).await;
+        let transport =
+            HttpTransport::with_client(options_for(addr), test_client()).expect("transport");
+        let body = Bytes::from(vec![0u8, 1, 2, 0xff, 0x80, 0x7f]);
+        let url = format!("http://{addr}/upload/session/131072");
+
+        let response = transport
+            .post_raw(&url, body.clone(), &CancellationToken::new())
+            .await
+            .expect("raw POST succeeds");
+        assert_eq!(response.as_ref(), b"completion-handle");
+
+        let request = server.await.expect("server task");
+        assert_eq!(request.method, "POST");
+        assert_eq!(request.target, "/upload/session/131072");
+        assert_eq!(
+            request.header("content-type"),
+            Some("application/octet-stream")
+        );
+        assert_eq!(request.body, body.as_ref());
+        assert!(request.query_pairs().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_raw_rejects_invalid_urls_before_network() {
+        let transport = HttpTransport::with_client(
+            options_for("127.0.0.1:9".parse().expect("loopback address")),
+            test_client(),
+        )
+        .expect("transport");
+        let cancel = CancellationToken::new();
+        for url in [
+            "ftp://example.invalid/upload?marker=URL_MARKER_RAW",
+            "not a url URL_MARKER_RAW",
+            "/relative/upload?URL_MARKER_RAW",
+            "mailto:user@example.invalid",
+            "//example.invalid/upload",
+        ] {
+            let error = transport
+                .post_raw(url, Bytes::new(), &cancel)
+                .await
+                .expect_err("invalid URL must fail");
+            match &error {
+                Error::Transport {
+                    kind: TransportErrorKind::Request,
+                    detail,
+                } => assert_eq!(*detail, "invalid upload URL"),
+                other => panic!("unexpected error: {other:?}"),
+            }
+            for text in [error.to_string(), format!("{error:?}")] {
+                assert!(!text.contains("URL_MARKER_RAW"));
+                assert!(!text.contains("example.invalid"));
+                assert!(!text.contains("relative"));
+            }
+        }
+
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let error = transport
+            .post_raw("http://127.0.0.1:9/upload", Bytes::new(), &cancelled)
+            .await
+            .expect_err("pre-cancelled");
+        assert!(matches!(error, Error::Cancelled));
+    }
+
+    #[tokio::test]
+    async fn post_raw_status_errors_are_sanitized() {
+        let response = http_response(
+            "404 Not Found",
+            &[("X-Response-Marker", "HEADER_MARKER_POST")],
+            b"BODY_MARKER_POST",
+        );
+        let (addr, server) = spawn_single_server(response).await;
+        let transport =
+            HttpTransport::with_client(options_for(addr), test_client()).expect("transport");
+        let url = format!("http://{addr}/upload/URL_MARKER_POST?cred=QUERY_MARKER_POST");
+        let error = transport
+            .post_raw(
+                &url,
+                Bytes::from_static(b"ciphertext"),
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("status error");
+        let _request = server.await.expect("server task");
+        match &error {
+            Error::Transport {
+                kind: TransportErrorKind::HttpStatus(404),
+                detail,
+            } => assert_eq!(*detail, "unexpected HTTP status"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        for text in [error.to_string(), format!("{error:?}")] {
+            for marker in [
+                "127.0.0.1",
+                "URL_MARKER_POST",
+                "QUERY_MARKER_POST",
+                "HEADER_MARKER_POST",
+                "BODY_MARKER_POST",
+                "/upload",
+            ] {
+                assert!(!text.contains(marker), "error leaked {marker}: {text}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn post_raw_request_timeout_returns_timeout_kind() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("loopback address");
+        let (release_tx, release_rx) = oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let request = read_request(&mut stream).await;
+            let _ = release_rx.await;
+            drop(stream);
+            request
+        });
+        let options = ClientOptions {
+            request_timeout_ms: 300,
+            ..options_for(addr)
+        };
+        let transport = HttpTransport::with_client(options, test_client()).expect("transport");
+        let url = format!("http://{addr}/upload/slow");
+        let error = transport
+            .post_raw(&url, Bytes::from_static(b"pack"), &CancellationToken::new())
+            .await
+            .expect_err("timed out");
+        match error {
+            Error::Transport {
+                kind: TransportErrorKind::Timeout,
+                detail,
+            } => assert_eq!(detail, "request timed out"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let _ = release_tx.send(());
+        let request = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("server bounded")
+            .expect("server task");
+        assert_eq!(request.method, "POST");
+        assert_eq!(request.body, b"pack");
+    }
+
+    #[tokio::test]
+    async fn post_raw_in_flight_cancellation_returns_cancelled() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("loopback address");
+        let (seen_tx, seen_rx) = oneshot::channel::<()>();
+        let (release_tx, release_rx) = oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let request = read_request(&mut stream).await;
+            let _ = seen_tx.send(());
+            let _ = release_rx.await;
+            drop(stream);
+            request
+        });
+        let transport =
+            HttpTransport::with_client(options_for(addr), test_client()).expect("transport");
+        let cancel = CancellationToken::new();
+        let url = format!("http://{addr}/upload/cancel");
+        let post = transport.post_raw(&url, Bytes::from_static(b"pack"), &cancel);
+        let canceller = async {
+            seen_rx.await.expect("request observed");
+            cancel.cancel();
+            let _ = release_tx.send(());
+        };
+        let (result, ()) = tokio::join!(post, canceller);
+        assert!(matches!(result, Err(Error::Cancelled)));
+        let request = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("server bounded")
+            .expect("server task");
+        assert_eq!(request.method, "POST");
     }
 }

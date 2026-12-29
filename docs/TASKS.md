@@ -39,7 +39,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-112 | M4 | Public link parsing, file link export and resolution | done | T-103, T-105, T-107, T-109 |
 | T-113 | M4 | Folder export share and folder link resolution | done | T-108, T-109, T-112 |
 | T-114 | M4 | Streaming download with checksum verification | done | T-103, T-105, T-107, T-109, T-112 |
-| T-115 | M4 | Chunked upload and node creation | planned | T-103, T-105, T-107 |
+| T-115 | M4 | Chunked upload and node creation | done | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | planned | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
@@ -66,38 +66,8 @@ T-107, T-108, T-109, T-110 and T-111 are completed and archived in
 
 ## M4 - Links and transfers
 
-T-112, T-113 and T-114 are completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-115 - Chunked upload and node creation
-
-- **Status:** planned (branch: -).
-- **Milestone:** M4.
-- **Blocker:** T-103, T-105, T-107.
-- **Scope:** `src/client/upload.rs`, `src/client/mod.rs`,
-  `src/protocol/transfer.rs`, `src/protocol/mod.rs`, `src/transport/mod.rs`,
-  `src/transport/http.rs` (raw upload POST), tests. Owns version bump
-  0.0.18.
-- **Acceptance:**
-  - `upload_file(path, parent)` and `upload_bytes(name, bytes, parent,
-    modification_date)` validate parent not a file/public node and session
-    present before requests; file entry point reads size/metadata from the
-    path.
-  - Flow: `u` `{s:size}` -> upload URL; random 16-byte file key + 8-byte iv;
-    `FileCipher::encrypt`; pack sizes from `chunk_pack_sizes` honoring
-    `ClientOptions::chunks_pack_size`; POST each pack to
-    `<url>/<chunk_start>`; empty body success, 27-byte decoded completion
-    handle accepted, numeric responses treated as API errors; retry whole
-    upload on `-3`/`-4`/`-5`/transport failure with bounded attempts/backoff.
-  - Attributes include name and fingerprint from plaintext CRC sampling +
-    optional modification date, encrypted with file key; full key built with
-    `build_full_key` and encrypted with master key; create file node `p`
-    with completion handle, type 0, attributes and encrypted key; decode and
-    return created node.
-  - Loopback mock upload server reassembles ciphertext by offsets, decrypts
-    and compares plaintext and MetaMac, asserts create-node JSON fields and
-    tests retry restart from byte 0 and cancellation cleanup.
-- **Notes:** non-seekable stream uploads out of scope (D-010); no temp files
-  left behind.
+T-112, T-113, T-114 and T-115 are completed and archived in
+`docs/TASKS-ARCHIVE.md`.
 
 ### T-116 - File attribute (thumbnail/preview) download
 

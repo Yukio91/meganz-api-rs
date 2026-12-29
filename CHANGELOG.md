@@ -3,6 +3,27 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.0.18 - 2026-12-29
+
+- Added `MegaClient::upload_file` and `MegaClient::upload_bytes` for chunked
+  encrypted uploads with file node creation: validate the name, parent and
+  session before requests, reserve a URL with `u`, encrypt with a random
+  16-byte file key and 8-byte IV through `FileCipher::encrypt`, POST packs to
+  `<url>/<chunk_start>` honoring `ClientOptions::chunks_pack_size`, accept
+  empty or 27-byte completion-handle pack responses and retry the whole upload
+  from byte 0 on `-3`/`-4`/`-5` or sanitized transport failures with bounded
+  attempts and backoff.
+- Encrypted attributes carry the name and plaintext fingerprint with optional
+  modification date; the 32-byte full file key is encrypted with the master
+  key and sent with `p` as a type 0 node whose decoded node is returned.
+- Added upload protocol DTOs (`u` and `p`) in `src/protocol/transfer.rs` and a
+  crate-private raw upload POST helper in `HttpTransport` with URL validation,
+  per-request timeout, cancellation and sanitized errors.
+- Added offline loopback tests for pack reassembly, decryption and MetaMac
+  verification, attributes/fingerprint and create-node fields, retry restart
+  from byte 0, backoff, malformed responses, validation before requests and
+  cancellation cleanup.
+
 ## 0.0.17 - 2026-12-28
 
 - Added `MegaClient::download_to_file`, `MegaClient::download_to_writer` and

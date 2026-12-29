@@ -11,6 +11,7 @@ pub mod keys;
 pub mod links;
 pub mod mutations;
 pub mod nodes;
+pub mod transfer;
 
 pub use account::{
     AccountInformationRequest, AccountInformationResponse, SessionHistoryRequest,
@@ -28,3 +29,4 @@ pub use keys::{
 pub use links::{DownloadUrlResponse, GetDownloadLinkRequest, GetDownloadUrlRequest};
 pub use mutations::{CreateFolderNode, CreateFolderRequest, RenameRequest};
 pub use nodes::{decrypt_share_key, GetNodesRequest, GetNodesResponse, RawNode, SharedKeyEntry};
+pub use transfer::{CreateFileNode, CreateFileRequest, UploadUrlRequest, UploadUrlResponse};
