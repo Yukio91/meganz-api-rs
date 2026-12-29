@@ -44,7 +44,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-117 | M5 | Public `MegaClient` facade and crate exports | done | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | done | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
-| T-120 | M5 | CI, release metadata and 0.1.0 readiness | in-progress | T-117, T-119 |
+| T-120 | M5 | CI, release metadata and 0.1.0 readiness | done | T-117, T-119 |
 
 ## M0 task details
 
@@ -71,31 +71,5 @@ T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 
 ## M5 - Facade, integration, docs and release readiness
 
-T-117, T-118 and T-119 are completed and archived in
+T-117, T-118, T-119 and T-120 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
-
-### T-120 - CI, release metadata and 0.1.0 readiness
-
-- **Status:** in-progress (branch: feat/release-readiness).
-- **Milestone:** M5.
-- **Blocker:** T-117, T-119.
-- **Scope:** `.github/workflows/ci.yml`, `Cargo.toml`, `Cargo.lock`,
-  `CHANGELOG.md`, `README.md` (badges/metadata only if needed),
-  `docs/DECISIONS.md`, `docs/OPEN-QUESTIONS.md`. Release readiness: version
-  becomes `0.1.0`; publication itself is owner-owned.
-- **Acceptance:**
-  - CI workflow runs fmt, clippy (`-D warnings`), tests and rustdoc on
-    Ubuntu, Windows and macOS with stable Rust, plus a Rust 1.80 MSRV check;
-    all runs are offline with no secrets required.
-  - `Cargo.toml` metadata is complete using Q-001 answers (repository,
-    readme, license, keywords, categories, rust-version) and MSRV 1.80 is
-    verified; `Cargo.lock` is committed.
-  - `CHANGELOG.md` has a `0.1.0` section summarizing the accumulated
-    changes from `0.0.1` (Keep a Changelog format).
-  - Local verification succeeds: gate `GATE PASSED`, `cargo doc --no-deps`
-    warning-free, `cargo package --list` and local `cargo package` build
-    verification pass.
-  - Handoff notes list the owner-only release steps (create GitHub repo,
-    push `main`/tag, `cargo publish`), with no credentials in the repository.
-- **Notes:** Q-001 and Q-002 are answered and recorded in D-014/D-015;
-  publication, tagging and pushing remain owner-only actions.

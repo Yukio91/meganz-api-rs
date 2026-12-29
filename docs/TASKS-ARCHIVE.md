@@ -539,6 +539,33 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     not backed by code; rustdoc examples compile under `cargo test --doc`.
 - **Notes:** coordinate README changes with T-120 metadata if needed.
 
+### T-120 - CI, release metadata and 0.1.0 readiness
+
+- **Status:** done. Canon: commits `95452a1` and `3a5364c` on `feat/release-readiness`; 341 total tests; gate `GATE PASSED`; version 0.1.0; `cargo package --list` and `cargo package --allow-dirty --offline` verification passed; README lists owner-only release steps.
+- **Milestone:** M5.
+- **Blocker:** T-117, T-119.
+- **Scope:** `.github/workflows/ci.yml`, `Cargo.toml`, `Cargo.lock`,
+  `CHANGELOG.md`, `README.md` (badges/metadata only if needed),
+  `docs/DECISIONS.md`, `docs/OPEN-QUESTIONS.md`. Release readiness: version
+  becomes `0.1.0`; publication itself is owner-owned.
+- **Acceptance:**
+  - CI workflow runs fmt, clippy (`-D warnings`), tests and rustdoc on
+    Ubuntu, Windows and macOS with stable Rust, plus a Rust 1.80 MSRV check;
+    all runs are offline with no secrets required.
+  - `Cargo.toml` metadata is complete using Q-001 answers (repository,
+    readme, license, keywords, categories, rust-version) and MSRV 1.80 is
+    verified; `Cargo.lock` is committed.
+  - `CHANGELOG.md` has a `0.1.0` section summarizing the accumulated
+    changes from `0.0.1` (Keep a Changelog format).
+  - Local verification succeeds: gate `GATE PASSED`, `cargo doc --no-deps`
+    warning-free, `cargo package --list` and local `cargo package` build
+    verification pass.
+  - Handoff notes list the owner-only release steps (create GitHub repo,
+    push `main`/tag, `cargo publish`), with no credentials in the repository.
+- **Notes:** Q-001 and Q-002 are answered and recorded in D-014/D-015;
+  publication, tagging and pushing remain owner-only actions. Local toolchain
+  is stable; the 1.80 MSRV job is defined in CI.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
