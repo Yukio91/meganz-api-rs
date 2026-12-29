@@ -519,6 +519,26 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     no live accounts, and complete well within the gate budget.
 - **Notes:** tests-only task; keep the mock helpers local to `tests/`.
 
+### T-119 - README, usage guide and rustdoc examples
+
+- **Status:** done. Canon: commit `955785a` on `feat/usage-docs`; 15 new compile-checked doc examples (3 README, 12 usage guide), 341 total; gate `GATE PASSED`; version 0.0.20.
+- **Milestone:** M5.
+- **Blocker:** T-117.
+- **Scope:** `README.md`, `docs/USAGE.md`, `src/lib.rs` (rustdoc text only;
+  supervisor co-owns), doc examples. Docs-only: no version bump and no
+  changelog entry unless the supervisor instructs otherwise.
+- **Acceptance:**
+  - README explains what `meganz-api-rs` is, supported features/parity, install
+    and quickstart (compile-checked `no_run` example), authentication
+    (including MFA code passed as `mfa`), public links, account checker
+    boundary, MSRV and license/attribution.
+  - `docs/USAGE.md` documents async usage, cancellation tokens, error
+    handling, link/transfer flows and security notes (redaction, secret
+    handling, no logging of sensitive data).
+  - No hard-coded credentials, private links, machine-local paths or claims
+    not backed by code; rustdoc examples compile under `cargo test --doc`.
+- **Notes:** coordinate README changes with T-120 metadata if needed.
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.
