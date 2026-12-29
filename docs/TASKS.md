@@ -41,7 +41,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-114 | M4 | Streaming download with checksum verification | done | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | done | T-103, T-105, T-107 |
 | T-116 | M4 | File attribute (thumbnail/preview) download | done | T-103, T-105, T-107 |
-| T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
+| T-117 | M5 | Public `MegaClient` facade and crate exports | in-progress | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | planned | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | planned | T-117, T-119, Q-001 |
@@ -73,7 +73,7 @@ T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 
 ### T-117 - Public `MegaClient` facade and crate exports
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/facade-exports).
 - **Milestone:** M5.
 - **Blocker:** T-101..T-116, T-121, T-122.
 - **Scope:** `src/client/mod.rs`, `src/lib.rs`, `src/model/mod.rs`,
