@@ -4,10 +4,11 @@
 //! cached `^!keys` user attribute state and cached node state. Session
 //! lifecycle operations live in the private `session` module, `^!keys`
 //! operations in `keys`, node queries in `nodes`, node mutations in
-//! `mutations`, public link operations in `links` and chunked uploads in
-//! `upload`.
+//! `mutations`, public link operations in `links`, chunked uploads in
+//! `upload` and file attribute downloads in `attributes`.
 
 mod account;
+mod attributes;
 mod download;
 mod keys;
 mod links;
