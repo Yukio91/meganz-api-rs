@@ -40,7 +40,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-113 | M4 | Folder export share and folder link resolution | done | T-108, T-109, T-112 |
 | T-114 | M4 | Streaming download with checksum verification | done | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | done | T-103, T-105, T-107 |
-| T-116 | M4 | File attribute (thumbnail/preview) download | planned | T-103, T-105, T-107 |
+| T-116 | M4 | File attribute (thumbnail/preview) download | in-progress | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | planned | T-117 |
@@ -71,7 +71,7 @@ T-112, T-113, T-114 and T-115 are completed and archived in
 
 ### T-116 - File attribute (thumbnail/preview) download
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/file-attributes).
 - **Milestone:** M4.
 - **Blocker:** T-103, T-105, T-107.
 - **Scope:** `src/client/attributes.rs`, `src/client/mod.rs`,
