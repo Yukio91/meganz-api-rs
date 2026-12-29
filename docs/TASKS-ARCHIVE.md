@@ -447,6 +447,29 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** non-seekable stream uploads out of scope (D-010); no temp files
   left behind.
 
+### T-116 - File attribute (thumbnail/preview) download
+
+- **Status:** done. Canon: commit `a772425` on `feat/file-attributes`; 17 new tests, 312 total; gate `GATE PASSED`; version 0.0.19.
+- **Milestone:** M4.
+- **Blocker:** T-103, T-105, T-107.
+- **Scope:** `src/client/attributes.rs`, `src/client/mod.rs`,
+  `src/protocol/nodes.rs` (request/response DTO if placed there),
+  `src/transport/mod.rs`, `src/transport/http.rs` (raw POST returning
+  bytes), tests. Owns version bump 0.0.19.
+- **Acceptance:**
+  - `download_file_attribute(node, kind)` returns `Ok(None)` when the node
+    has no attribute of that type; validates node is a file and session is
+    present.
+  - Sends `ufa` `{ssl:2, r:1, fah:handle}`, POSTs raw 6-byte handle to
+    `<url>/0`, verifies response length >= 12, 8-byte handle matches, 4-byte
+    little-endian size matches remaining bytes, and decrypts payload with
+    AES-CBC zero IV using the node key (`decrypt_cbc_zero_iv`).
+  - Handle/size mismatch returns `Error::UnexpectedResponse`; cancellation
+    and transport errors propagate typed; loopback mock tests cover happy
+    path, missing attribute, mismatches.
+- **Notes:** thumbnails/previews are optional parity feature from
+  `MegaApiClient`; payload remains in-memory (small by design).
+
 ### T-121 - Retry policy classification
 
 - **Status:** done. Canon: commits `3882329` and `621d602` on `feat/retry-policy`; 6 new retry/options tests, 62 total; gate `GATE PASSED`; version 0.0.4.

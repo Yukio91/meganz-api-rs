@@ -40,7 +40,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-113 | M4 | Folder export share and folder link resolution | done | T-108, T-109, T-112 |
 | T-114 | M4 | Streaming download with checksum verification | done | T-103, T-105, T-107, T-109, T-112 |
 | T-115 | M4 | Chunked upload and node creation | done | T-103, T-105, T-107 |
-| T-116 | M4 | File attribute (thumbnail/preview) download | in-progress | T-103, T-105, T-107 |
+| T-116 | M4 | File attribute (thumbnail/preview) download | done | T-103, T-105, T-107 |
 | T-117 | M5 | Public `MegaClient` facade and crate exports | planned | T-101..T-116, T-121, T-122 |
 | T-118 | M5 | Offline end-to-end integration suite | planned | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | planned | T-117 |
@@ -66,31 +66,8 @@ T-107, T-108, T-109, T-110 and T-111 are completed and archived in
 
 ## M4 - Links and transfers
 
-T-112, T-113, T-114 and T-115 are completed and archived in
+T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
-
-### T-116 - File attribute (thumbnail/preview) download
-
-- **Status:** in-progress (branch: feat/file-attributes).
-- **Milestone:** M4.
-- **Blocker:** T-103, T-105, T-107.
-- **Scope:** `src/client/attributes.rs`, `src/client/mod.rs`,
-  `src/protocol/nodes.rs` (request/response DTO if placed there),
-  `src/transport/mod.rs`, `src/transport/http.rs` (raw POST returning
-  bytes), tests. Owns version bump 0.0.19.
-- **Acceptance:**
-  - `download_file_attribute(node, kind)` returns `Ok(None)` when the node
-    has no attribute of that type; validates node is a file and session is
-    present.
-  - Sends `ufa` `{ssl:2, r:1, fah:handle}`, POSTs raw 6-byte handle to
-    `<url>/0`, verifies response length >= 12, 8-byte handle matches, 4-byte
-    little-endian size matches remaining bytes, and decrypts payload with
-    AES-CBC zero IV using the node key (`decrypt_cbc_zero_iv`).
-  - Handle/size mismatch returns `Error::UnexpectedResponse`; cancellation
-    and transport errors propagate typed; loopback mock tests cover happy
-    path, missing attribute, mismatches.
-- **Notes:** thumbnails/previews are optional parity feature from
-  `MegaApiClient`; payload remains in-memory (small by design).
 
 ## M5 - Facade, integration, docs and release readiness
 
