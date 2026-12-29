@@ -1,7 +1,8 @@
 //! Transport helper modules.
 //!
-//! Pure helpers live alongside the HTTP transport, which also exposes a
-//! crate-private streaming GET response for downloads.
+//! Pure helpers live alongside the HTTP transport, which also exposes
+//! crate-private streaming GET support for downloads and a raw upload POST
+//! helper.
 
 pub mod hashcash;
 pub mod http;
