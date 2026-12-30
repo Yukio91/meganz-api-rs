@@ -51,7 +51,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-126 | M6 | Bounded-memory `upload_file` with seekable retries | done | T-125 |
 | T-127 | M6 | Download progress reporting | done | T-126 |
 | T-128 | M6 | Upload progress reporting | done | T-127 |
-| T-129 | M6 | Honest MSRV and lockfile-free consumer CI | planned | T-128 |
+| T-129 | M6 | Honest MSRV and lockfile-free consumer CI | in-progress | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | planned | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | planned | T-124..T-130 |
 
@@ -92,7 +92,7 @@ T-124, T-125, T-126, T-127 and T-128 are completed and archived in
 
 ### T-129 - Honest MSRV and lockfile-free consumer CI
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/msrv-consumer).
 - **Milestone:** M6.
 - **Blocker:** T-128 (shared manifest and lockfile sequencing).
 - **Scope:** `Cargo.toml`, `Cargo.lock`, `.github/workflows/ci.yml`,
