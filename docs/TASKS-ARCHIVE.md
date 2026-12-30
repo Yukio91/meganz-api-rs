@@ -790,3 +790,39 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     multi-pack totals, zero-byte upload, retry rewind, node-creation failure
     and cancellation.
 - **Notes:** reuse the T-127 progress type; no duplicate type or dependency.
+
+### T-129 - Honest MSRV and lockfile-free consumer CI
+
+- **Status:** done. Canon: commit `d3f80ca` raises `rust-version` to the
+  verified 1.88, regenerates `Cargo.lock` on stable, records D-017, aligns
+  active MSRV text, adds locked MSRV CI and a lockfile-free consumer job on
+  1.88 and stable, and migrates `chunks_exact` loops to `as_chunks`; 0.1.5;
+  gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-128 (shared manifest and lockfile sequencing).
+- **Scope:** `Cargo.toml`, `Cargo.lock`, `.github/workflows/ci.yml`,
+  `docs/DECISIONS.md` (add D-017), `AGENTS.md`, MSRV mentions in `README.md`
+  and `docs/USAGE.md`, rustdoc if it states MSRV. Owns version 0.1.5 and the
+  top `CHANGELOG.md` section.
+- **Acceptance:**
+  - Audit a fresh external consumer with no lockfile against current
+    crates.io resolution. The 2026-12-30 probe fails on Rust 1.80 because
+    `icu_provider 2.4.0` requires edition 2024 and the dependency graph
+    requires up to Rust 1.88. D-017 records the verified minimum found at
+    implementation time (currently 1.88); `rust-version` and all active MSRV
+    text match it. No stale 1.80 claim remains outside historical changelog
+    entries.
+  - `Cargo.lock` is regenerated on stable, and the crate passes
+    `cargo +<msrv> check --locked --all-targets --all-features` and
+    `cargo +<msrv> test --locked --all-features`; CI's MSRV job uses the same
+    toolchain.
+  - CI adds a lockfile-free downstream consumer check on the declared MSRV: a
+    temporary crate depending on `meganz-api-rs` by path with no lockfile,
+    checked with `cargo +<msrv> check`, plus a stable run if cheap; no secrets
+    are needed.
+  - README, `docs/USAGE.md`, `AGENTS.md` and `Cargo.toml` agree on the MSRV;
+    stable fmt/clippy/test/rustdoc, packaging sanity and gate pass.
+- **Notes:** raising `rust-version` to the real fresh-resolution minimum is
+  preferred over upper-pinning transitive dependencies; the committed
+  `Cargo.lock` does not constrain external consumers. Avoid unrelated
+  dependency changes unless required by the lockfile regeneration.

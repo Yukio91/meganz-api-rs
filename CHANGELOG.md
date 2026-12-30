@@ -3,6 +3,17 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.1.5 - 2026-12-30
+
+### Changed
+
+- Declare the verified minimum supported Rust version as 1.88 instead of
+  1.80, matching fresh lockfile-free dependency resolution, and align README,
+  AGENTS.md and CI; add a lockfile-free downstream consumer job on 1.88 and
+  stable plus `--locked` MSRV checks (D-017). Regenerate `Cargo.lock` on
+  stable and migrate divided-slice loops to `as_chunks` for the MSRV-aware
+  clippy lint.
+
 ## 0.1.4 - 2026-12-30
 
 ### Added

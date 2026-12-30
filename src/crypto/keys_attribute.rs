@@ -157,7 +157,7 @@ impl KeysAttribute {
             ));
         }
         let mut share_keys = Vec::with_capacity(share_keys_bytes.len() / SHARE_KEY_SIZE);
-        for entry in share_keys_bytes.chunks_exact(SHARE_KEY_SIZE) {
+        for entry in share_keys_bytes.as_chunks::<SHARE_KEY_SIZE>().0 {
             let node_id = base64_url_encode(&entry[..HANDLE_SIZE]);
             let mut key = [0u8; KEY_SIZE];
             key.copy_from_slice(&entry[HANDLE_SIZE..HANDLE_SIZE + KEY_SIZE]);

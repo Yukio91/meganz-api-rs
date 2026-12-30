@@ -55,7 +55,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 ```
 
-Minimum supported Rust version: **1.80** (edition 2021).
+Minimum supported Rust version: **1.88** (edition 2021).
 
 ## Quickstart
 

@@ -365,7 +365,7 @@ pub fn aes_ecb_encrypt(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
     assert_eq!(data.len() % 16, 0, "AES-ECB input alignment");
     let cipher = aes::Aes128::new(GenericArray::from_slice(key));
     let mut output = data.to_vec();
-    for block in output.chunks_exact_mut(16) {
+    for block in output.as_chunks_mut::<16>().0.iter_mut() {
         cipher.encrypt_block(GenericArray::from_mut_slice(block));
     }
     output
@@ -376,7 +376,7 @@ pub fn aes_ecb_decrypt(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
     assert_eq!(data.len() % 16, 0, "AES-ECB input alignment");
     let cipher = aes::Aes128::new(GenericArray::from_slice(key));
     let mut output = data.to_vec();
-    for block in output.chunks_exact_mut(16) {
+    for block in output.as_chunks_mut::<16>().0.iter_mut() {
         cipher.decrypt_block(GenericArray::from_mut_slice(block));
     }
     output
@@ -388,7 +388,7 @@ pub fn aes_cbc_zero_iv_encrypt(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
     let cipher = aes::Aes128::new(GenericArray::from_slice(key));
     let mut previous = [0u8; 16];
     let mut output = Vec::with_capacity(data.len());
-    for block in data.chunks_exact(16) {
+    for block in data.as_chunks::<16>().0 {
         let mut xored = [0u8; 16];
         for index in 0..16 {
             xored[index] = block[index] ^ previous[index];
@@ -424,7 +424,7 @@ pub fn aes_cbc_zero_iv_decrypt(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
     let cipher = aes::Aes128::new(GenericArray::from_slice(key));
     let mut previous = [0u8; 16];
     let mut output = Vec::with_capacity(data.len());
-    for block in data.chunks_exact(16) {
+    for block in data.as_chunks::<16>().0 {
         let mut decrypted = GenericArray::clone_from_slice(block);
         cipher.decrypt_block(&mut decrypted);
         for index in 0..16 {
