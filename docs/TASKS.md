@@ -52,7 +52,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-127 | M6 | Download progress reporting | done | T-126 |
 | T-128 | M6 | Upload progress reporting | done | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
-| T-130 | M6 | Compile-checked examples and 0.2.0 user docs | in-progress | T-129 |
+| T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | planned | T-124..T-130 |
 
 ## M0 task details
@@ -87,35 +87,8 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M6 - Streaming uploads, progress and 0.2.0
 
-T-124, T-125, T-126, T-127, T-128 and T-129 are completed and archived in
-`docs/TASKS-ARCHIVE.md`.
-
-### T-130 - Compile-checked examples and 0.2.0 user docs
-
-- **Status:** in-progress (branch: feat/examples-docs).
-- **Milestone:** M6.
-- **Blocker:** T-129.
-- **Scope:** `examples/*.rs`, `README.md`, `docs/USAGE.md`, crate-level
-  rustdoc in `src/lib.rs`, `.github/workflows/ci.yml` (examples check only),
-  docs references. Docs/examples only; no version bump or changelog section.
-- **Acceptance:**
-  - `examples/` adds runnable examples for login/list/logout, file upload
-    (including bounded-memory `upload_file`), and download with progress
-    using the 0.2.0 APIs; inputs come from arguments or environment
-    variables, no credentials or real data are embedded, and CI never runs
-    them against a live endpoint.
-  - `cargo check --examples --all-features` passes and CI's stable job checks
-    examples as well; all rustdoc examples still compile under
-    `cargo test --doc`.
-  - README quickstart matches `examples/quickstart.rs`; the installation
-    section targets crates.io `meganz-api-rs = "0.2"` and drops stale
-    "prepared for 0.1.0" and git-dependency wording; the API table includes
-    streaming upload and progress methods and the new MSRV.
-  - `docs/USAGE.md` documents streaming upload limits/retry/fingerprint
-    rules, bounded-memory `upload_file`, download/upload progress semantics,
-    and points to D-016 and D-017; no claim contradicts D-016 or the code.
-- **Notes:** keep README concise; the 0.2.0 release wording is finalized in
-  T-131. Examples show `Result`-based errors without hard-coded secrets.
+T-124, T-125, T-126, T-127, T-128, T-129 and T-130 are completed and archived
+in `docs/TASKS-ARCHIVE.md`.
 
 ### T-131 - 0.2.0 release readiness
 
