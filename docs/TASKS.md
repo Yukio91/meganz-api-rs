@@ -45,6 +45,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-118 | M5 | Offline end-to-end integration suite | done | T-117 |
 | T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | done | T-117, T-119 |
+| T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
 
 ## M0 task details
 
@@ -73,3 +74,5 @@ T-112, T-113, T-114, T-115 and T-116 are completed and archived in
 
 T-117, T-118, T-119 and T-120 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
+
+T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.

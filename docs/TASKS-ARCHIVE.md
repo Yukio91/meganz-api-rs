@@ -619,3 +619,25 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** depends on the T-103 single-attempt transport and the T-102
   solver; keep all HTTP I/O in the transport and never log secrets, URLs or
   bodies.
+
+### T-123 - Restore Rust 1.80 compatible lockfile
+
+- **Status:** done. Canon: commits `308fec0` and `d5bfda0` on
+  `feat/msrv-lockfile`; 341 tests on Rust 1.80; gate `GATE PASSED`; no version
+  bump, 0.1.0 lockfile fix.
+- **Milestone:** M5.
+- **Blocker:** T-120.
+- **Scope:** Regenerate `Cargo.lock` with Rust 1.80 compatible dependency
+  versions under `rust-version = "1.80"`; update the 0.1.0 changelog and task
+  board only. No source, public API, `Cargo.toml`, CI or release metadata
+  changes.
+- **Acceptance:**
+  - `Cargo.lock` resolves dependencies compatible with Rust 1.80 while
+    preserving the 0.1.0 dependency set.
+  - `cargo +1.80.0 check --all-targets --all-features --locked` and
+    `cargo +1.80.0 test --all-features --locked` pass.
+  - Stable fmt, clippy, tests and rustdoc pass and
+    `scripts/gate.ps1 -BaseBranch develop` prints `GATE PASSED`.
+- **Notes:** CI `ubuntu-latest / 1.80` failed because the lockfile selected
+  crates requiring Rust 1.85+ and edition 2024; release tag `v0.1.0` follows
+  this fix.
