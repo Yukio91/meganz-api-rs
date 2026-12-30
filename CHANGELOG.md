@@ -31,6 +31,11 @@ First minor release, consolidating all `0.0.1`-`0.0.20` work.
   version `0.1.0`; CI checks fmt, clippy, tests and docs on Linux, Windows,
   macOS and Rust 1.80 MSRV without secrets (D-014, D-015).
 
+### Fixed
+
+- Regenerated `Cargo.lock` with Rust 1.80-compatible dependency versions so
+  the MSRV CI job builds and tests the crate from a locked checkout.
+
 ## 0.0.20 - 2026-12-29
 
 - Finalized the public `MegaClient` facade and crate exports: the crate root
