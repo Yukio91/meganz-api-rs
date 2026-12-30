@@ -48,7 +48,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
 | T-124 | M6 | 0.2.0 streaming and progress API contract | done | - |
 | T-125 | M6 | Streaming upload from `AsyncRead` | done | T-124 |
-| T-126 | M6 | Bounded-memory `upload_file` with seekable retries | planned | T-125 |
+| T-126 | M6 | Bounded-memory `upload_file` with seekable retries | in-progress | T-125 |
 | T-127 | M6 | Download progress reporting | planned | T-126 |
 | T-128 | M6 | Upload progress reporting | planned | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | planned | T-128 |
@@ -91,7 +91,7 @@ T-124 and T-125 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-126 - Bounded-memory `upload_file` with seekable retries
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/upload-file-stream).
 - **Milestone:** M6.
 - **Blocker:** T-125.
 - **Scope:** `src/client/upload.rs`, `src/crypto/fingerprint.rs` only if a
