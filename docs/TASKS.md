@@ -46,7 +46,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | done | T-117, T-119 |
 | T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
-| T-124 | M6 | 0.2.0 streaming and progress API contract | planned | - |
+| T-124 | M6 | 0.2.0 streaming and progress API contract | in-progress | - |
 | T-125 | M6 | Streaming upload from `AsyncRead` | planned | T-124 |
 | T-126 | M6 | Bounded-memory `upload_file` with seekable retries | planned | T-125 |
 | T-127 | M6 | Download progress reporting | planned | T-126 |
@@ -89,7 +89,7 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-124 - 0.2.0 streaming and progress API contract
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/transfer-contract).
 - **Milestone:** M6.
 - **Blocker:** -.
 - **Scope:** `docs/DECISIONS.md` (add D-016 and amend or supersede the
