@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.1.3 - 2026-12-30
+
+### Added
+
+- Additive `TransferProgress` (in `model` and re-exported at the crate root)
+  and `download_to_bytes_with_progress`, `download_to_writer_with_progress`
+  and `download_to_file_with_progress` reporting plaintext progress inline
+  with the D-016 snapshot and zero-byte rules; existing download methods keep
+  their signatures and behavior.
+
 ## 0.1.2 - 2026-12-30
 
 ### Changed

@@ -12,10 +12,10 @@
 //! transport and streaming loops.
 //!
 //! Public domain types such as [`Node`], [`AccountInfo`], [`PublicLink`],
-//! [`DownloadTarget`] and [`FileAttributeType`] are re-exported at the crate
-//! root. The [`client`], [`model`], [`error`], [`options`] and [`util`]
-//! modules are public; the crypto, protocol and transport layers are private
-//! implementation details.
+//! [`DownloadTarget`], [`TransferProgress`] and [`FileAttributeType`] are
+//! re-exported at the crate root. The [`client`], [`model`], [`error`],
+//! [`options`] and [`util`] modules are public; the crypto, protocol and
+//! transport layers are private implementation details.
 //!
 //! The crate covers prelogin v1/v2 authentication with optional MFA one-time
 //! codes, anonymous sessions, account and session queries, node management,
@@ -64,7 +64,7 @@ pub use client::{DownloadTarget, MegaClient, PublicNode};
 pub use error::{api_code, api_code_name, Error, TransportErrorKind};
 pub use model::{
     AccountInfo, AuthInfos, FileAttribute, FileAttributeType, LogonSessionToken, Node, NodeType,
-    PublicLink, PublicLinkKind, SessionInfo, SessionStatus, StorageMetrics,
+    PublicLink, PublicLinkKind, SessionInfo, SessionStatus, StorageMetrics, TransferProgress,
 };
 pub use options::ClientOptions;
 

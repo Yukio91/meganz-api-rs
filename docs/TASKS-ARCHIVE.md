@@ -736,3 +736,32 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     and unchanged `upload_bytes`; existing upload tests remain green.
 - **Notes:** keep 0.1.0 semantics (node name, mtime, fingerprint) and bounded
   memory; no full-file `tokio::fs::read` fallback.
+
+### T-127 - Download progress reporting
+
+- **Status:** done. Canon: commit `e3a5724` adds `TransferProgress` and the
+  three download `_with_progress` methods with inline D-016 snapshot
+  semantics; 0.1.3; gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-126 (shared manifest and changelog sequencing).
+- **Scope:** new `src/model/transfer.rs` (or the D-016 location),
+  `src/model/mod.rs`, `src/client/mod.rs`, `src/lib.rs` for the progress type
+  and exports, `src/client/download.rs`, rustdoc and offline tests. Owns
+  version 0.1.3 and the top `CHANGELOG.md` section. Existing download method
+  signatures stay unchanged.
+- **Acceptance:**
+  - Public progress type and all download progress entry points defined by
+    D-016 exist, with rustdoc examples; existing `download_to_bytes`,
+    `download_to_writer` and `download_to_file` keep their signatures and
+    behavior.
+  - Download progress reports plaintext bytes delivered against the size from
+    `g`, monotonically within a call, with exactly D-016's initial, final,
+    zero-byte, checksum-mismatch, size-mismatch, I/O-error and cancellation
+    callback behavior; no callback arrives after cancel or error.
+  - Progress values and `Debug`/`Display` are secret-free (no names, keys,
+    URLs or plaintext); the observer runs inline without spawning tasks.
+  - Offline loopback tests cover multi-chunk files, zero-byte file, exact
+    progress sequences, failure paths, checksum mismatch, cancellation and
+    unchanged legacy behavior.
+- **Notes:** progress counts plaintext written, not encrypted bytes read. Do
+  not hold client locks across callbacks.
