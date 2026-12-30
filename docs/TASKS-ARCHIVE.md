@@ -674,3 +674,36 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   honest MSRV with a lockfile-free consumer check, examples/docs and release
   readiness. Prefer additive APIs. Use `CancellationToken` last and typed
   errors; add no dependency unless justified.
+
+### T-125 - Streaming upload from `AsyncRead`
+
+- **Status:** done. Canon: commit `b04c8a7` adds `MegaClient::upload_reader`
+  and twelve loopback tests; version 0.1.1; gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-124.
+- **Scope:** `src/client/upload.rs`, `src/client/mod.rs` and `src/lib.rs` only
+  for the exports D-016 adds, `src/error.rs` only if D-016 adds an error
+  variant, module/loopback tests, matching rustdoc. Owns version bump 0.1.1
+  and the top `CHANGELOG.md` section. No changes to `upload_bytes` or
+  `upload_file` behavior.
+- **Acceptance:**
+  - Public `AsyncRead` upload entry point from D-016 exists with the exact
+    signature, validates name, parent, session, declared size and cancellation
+    before any read or request, and has a compile-checked rustdoc example.
+  - Input is read, encrypted and posted incrementally in bounded chunks
+    independent of total size; payloads spanning multiple chunks and packs
+    upload correctly, including a zero-byte input and default/custom
+    `ClientOptions::chunks_pack_size`.
+  - A non-seekable source is never rewound: after a retryable pack/transport
+    failure the call returns the typed error per D-016 instead of restarting;
+    attributes and modification-date handling follow D-016.
+  - Reader shorter or longer than the declared size, reader I/O error,
+    cancellation, fatal/retryable pack failure and malformed response return
+    the documented typed error and never send the node-creating `p` request;
+    errors and logs contain no plaintext, keys or response bodies.
+  - Offline loopback tests cover multi-pack success, empty input, short and
+    long readers, I/O failure, mid-stream cancellation, retryable failure
+    without restart, fatal API code and no `p` after any failure.
+- **Notes:** reuse the existing file cipher, pack layout and wire DTOs; no
+  crypto format changes. Keep whole-upload retry support for seekable sources
+  in T-126.
