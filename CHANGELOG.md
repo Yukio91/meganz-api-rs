@@ -3,6 +3,15 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.1.4 - 2026-12-30
+
+### Added
+
+- Additive `upload_bytes_with_progress`, `upload_file_with_progress` and
+  `upload_reader_with_progress` report plaintext pack progress inline through
+  `TransferProgress`, with retry resets, zero-byte and node-creation timing
+  per D-016; existing upload methods keep their signatures and behavior.
+
 ## 0.1.3 - 2026-12-30
 
 ### Added

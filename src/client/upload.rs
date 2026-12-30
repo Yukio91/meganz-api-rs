@@ -4,7 +4,9 @@
 //! [`MegaClient::upload_file`] reserve a temporary upload URL with `u`,
 //! encrypt the plaintext with a random 128-bit file key and 8-byte IV using
 //! AES-CTR file encryption, POST encrypted packs to `<uploadUrl>/<offset>`
-//! and finally create the file node with `p`.
+//! and finally create the file node with `p`. Each entry point also has a
+//! `_with_progress` variant observing plaintext byte counts inline; the
+//! original methods delegate with a no-op observer.
 
 use std::path::Path;
 
@@ -21,7 +23,7 @@ use crate::crypto::file_cipher::{build_full_key, chunk_pack_sizes, chunk_positio
 use crate::crypto::fingerprint::{fingerprint_bytes, fingerprint_from_reader};
 use crate::error::Error;
 use crate::model::node::{decode_node, NodeInput, ShareKeyMap};
-use crate::model::{Node, NodeType};
+use crate::model::{Node, NodeType, TransferProgress};
 use crate::protocol::{
     ApiRequest, CreateFileRequest, GetNodesResponse, RawNode, UploadUrlRequest, UploadUrlResponse,
 };
@@ -57,6 +59,15 @@ enum PackResponse {
     CompletionHandle(String),
     /// A retryable numeric API code (`-3`, `-4` or `-5`).
     Retry(i32),
+}
+
+/// Shared validated parameters for one whole-upload attempt.
+#[derive(Clone, Copy)]
+struct UploadSpec<'a> {
+    attributes: &'a Attributes,
+    size: u64,
+    parent: &'a Node,
+    master_key: &'a [u8; 16],
 }
 
 impl MegaClient {
@@ -120,6 +131,9 @@ impl MegaClient {
     /// # }
     /// ```
     ///
+    /// To observe plaintext progress use
+    /// [`MegaClient::upload_bytes_with_progress`].
+    ///
     /// A [`super::PublicNode`] is rejected at compile time:
     ///
     /// ```compile_fail
@@ -145,6 +159,90 @@ impl MegaClient {
         modification_date: Option<i64>,
         cancel: &CancellationToken,
     ) -> Result<Node, Error> {
+        self.upload_bytes_with_progress(name, bytes, parent, modification_date, |_| {}, cancel)
+            .await
+    }
+
+    /// Uploads `bytes` as a new file node named `name` under `parent` while
+    /// reporting plaintext transfer progress.
+    ///
+    /// Behaves like [`MegaClient::upload_bytes`] with the same validation,
+    /// wire format, retry policy and errors. `total` is the declared plaintext
+    /// length and `transferred` counts plaintext bytes accepted by the upload
+    /// server in encrypted packs; ciphertext bytes and failed packs never
+    /// contribute.
+    ///
+    /// Once input validation, the `u` request, key generation and in-memory
+    /// encryption have succeeded, one initial `0/total` snapshot is delivered
+    /// inline immediately before the first pack POST. Each later snapshot is
+    /// delivered after a pack succeeds and only when `transferred` changes, so
+    /// values strictly increase within one attempt and every snapshot
+    /// satisfies `0 <= transferred <= total`. A zero-byte upload delivers
+    /// exactly one `0/0` snapshot. A pack that fails a request or returns an
+    /// error code contributes no snapshot; a whole-upload retry starts the
+    /// next attempt with a fresh `0/total` snapshot, so values may decrease
+    /// between attempts, while `total/total` is delivered at most once per
+    /// attempt.
+    ///
+    /// `transferred == total` means all plaintext bytes were accepted in
+    /// packs, not that the node-creating `p` request succeeded: the final
+    /// snapshot is delivered before `p` is sent, and a failure at `p` emits no
+    /// further snapshot. Errors before data transfer (invalid input, missing
+    /// session, pre-cancellation, `u` request or URL validation failure or
+    /// encryption failure) return without invoking `progress`; cancellation
+    /// and any other error deliver no further snapshot after they return. The
+    /// observer runs inline on the calling task without
+    /// spawning, sees only byte counts and runs without any client lock held;
+    /// it must return promptly.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`MegaClient::upload_bytes`].
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::{ClientOptions, MegaClient, TransferProgress};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), meganz_api_rs::Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client
+    ///     .login("user@example.invalid", "synthetic-passphrase", &cancel)
+    ///     .await?;
+    /// let nodes = client.nodes(&cancel).await?;
+    /// let root = nodes
+    ///     .into_iter()
+    ///     .find(|node| node.parent_id().is_none())
+    ///     .ok_or_else(|| meganz_api_rs::Error::UnexpectedResponse("root not found".to_owned()))?;
+    /// let created = client
+    ///     .upload_bytes_with_progress(
+    ///         "report.bin",
+    ///         b"contents",
+    ///         &root,
+    ///         Some(1_700_000_000),
+    ///         |progress: TransferProgress| {
+    ///             let _ = (
+    ///                 progress.transferred(),
+    ///                 progress.total(),
+    ///                 progress.is_complete(),
+    ///             );
+    ///         },
+    ///         &cancel,
+    ///     )
+    ///     .await?;
+    /// let _ = created.id();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn upload_bytes_with_progress(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        parent: &Node,
+        modification_date: Option<i64>,
+        mut progress: impl FnMut(TransferProgress),
+        cancel: &CancellationToken,
+    ) -> Result<Node, Error> {
         validate_upload_name(name)?;
         validate_upload_parent(parent)?;
         let master_key = Zeroizing::new(self.master_key()?);
@@ -158,11 +256,17 @@ impl MegaClient {
             None => Attributes::new(name),
         };
 
+        let spec = UploadSpec {
+            attributes: &attributes,
+            size,
+            parent,
+            master_key: &master_key,
+        };
         let mut attempt: u32 = 0;
         loop {
             attempt = attempt.saturating_add(1);
             match self
-                .upload_attempt(&attributes, bytes, size, parent, &master_key, cancel)
+                .upload_attempt(&spec, bytes, &mut progress, cancel)
                 .await
             {
                 Ok(node) => return Ok(node),
@@ -214,6 +318,9 @@ impl MegaClient {
     /// create-node responses. Errors never include plaintext, keys, upload URL
     /// or response bodies.
     ///
+    /// To observe plaintext progress use
+    /// [`MegaClient::upload_reader_with_progress`].
+    ///
     /// ```no_run
     /// use meganz_api_rs::{ClientOptions, MegaClient};
     /// use tokio_util::sync::CancellationToken;
@@ -245,6 +352,91 @@ impl MegaClient {
         parent: &Node,
         cancel: &CancellationToken,
     ) -> Result<Node, Error> {
+        self.upload_reader_with_progress(name, reader, size, parent, |_| {}, cancel)
+            .await
+    }
+
+    /// Uploads exactly `size` plaintext bytes from `reader` as a new file node
+    /// named `name` under `parent` while reporting plaintext transfer
+    /// progress.
+    ///
+    /// Behaves like [`MegaClient::upload_reader`] with the same validation,
+    /// wire format, no-upload-level-retry policy and errors. `total` is the
+    /// declared `size` and `transferred` counts plaintext bytes accepted by
+    /// the upload server in encrypted packs; bytes merely read into a pack
+    /// that is not accepted never contribute.
+    ///
+    /// Input validation and cancellation checks run before any read or
+    /// request. Once they succeed together with the `u` request, URL
+    /// validation and cipher setup, one initial `0/total` snapshot is
+    /// delivered inline immediately before the first source read or pack POST.
+    /// Each later snapshot is delivered after a pack succeeds and only when
+    /// `transferred` changes, so values strictly increase within the attempt
+    /// and every snapshot satisfies `0 <= transferred <= total`. An empty
+    /// source with `size == 0` delivers exactly one `0/0` snapshot.
+    ///
+    /// A pack that fails transport, returns an API error code, or fails
+    /// source validation or reading contributes no snapshot. Because
+    /// `upload_reader` never retries at the upload level, a short or long
+    /// source, reader I/O error, pack failure or cancellation ends after the
+    /// snapshots of the initial state and packs already accepted, so
+    /// `total/total` is never reported unless all declared plaintext bytes
+    /// were accepted in packs before the failure. `transferred == total` does
+    /// not mean node creation succeeded: the final snapshot precedes the `p`
+    /// request, and a failure at `p` emits no further snapshot.
+    ///
+    /// Errors before data transfer (invalid input, missing session,
+    /// pre-cancellation, `u` request or URL validation failure or cipher
+    /// setup failure) return without invoking `progress`, and no snapshot is
+    /// delivered after any error or cancellation. The observer runs inline on
+    /// the calling task without spawning, sees only byte counts and runs
+    /// without any client lock held; it must return promptly.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`MegaClient::upload_reader`].
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::{ClientOptions, MegaClient, TransferProgress};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), meganz_api_rs::Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client
+    ///     .login("user@example.invalid", "synthetic-passphrase", &cancel)
+    ///     .await?;
+    /// let nodes = client.nodes(&cancel).await?;
+    /// let root = nodes
+    ///     .into_iter()
+    ///     .find(|node| node.parent_id().is_none())
+    ///     .ok_or_else(|| meganz_api_rs::Error::UnexpectedResponse("root not found".to_owned()))?;
+    /// let mut reader: &[u8] = b"contents";
+    /// let created = client
+    ///     .upload_reader_with_progress(
+    ///         "report.bin",
+    ///         &mut reader,
+    ///         8,
+    ///         &root,
+    ///         |progress: TransferProgress| {
+    ///             let _ = (progress.transferred(), progress.total());
+    ///         },
+    ///         &cancel,
+    ///     )
+    ///     .await?;
+    /// let _ = created.id();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn upload_reader_with_progress<R: AsyncRead + Unpin>(
+        &self,
+        name: &str,
+        reader: &mut R,
+        size: u64,
+        parent: &Node,
+        mut progress: impl FnMut(TransferProgress),
+        cancel: &CancellationToken,
+    ) -> Result<Node, Error> {
         validate_upload_name(name)?;
         validate_upload_parent(parent)?;
         validate_upload_size(size)?;
@@ -253,8 +445,14 @@ impl MegaClient {
             return Err(Error::Cancelled);
         }
         let attributes = Attributes::new(name);
+        let spec = UploadSpec {
+            attributes: &attributes,
+            size,
+            parent,
+            master_key: &master_key,
+        };
         match self
-            .upload_stream_attempt(&attributes, reader, size, parent, &master_key, cancel)
+            .upload_stream_attempt(&spec, reader, &mut progress, cancel)
             .await
         {
             Ok(node) => Ok(node),
@@ -303,6 +501,9 @@ impl MegaClient {
     /// for malformed upload URL, pack or create-node responses. Errors never
     /// include file contents, keys, upload URL or response bodies.
     ///
+    /// To observe plaintext progress use
+    /// [`MegaClient::upload_file_with_progress`].
+    ///
     /// ```no_run
     /// use meganz_api_rs::{ClientOptions, MegaClient};
     /// use tokio_util::sync::CancellationToken;
@@ -329,6 +530,87 @@ impl MegaClient {
         parent: &Node,
         cancel: &CancellationToken,
     ) -> Result<Node, Error> {
+        self.upload_file_with_progress(path, parent, |_| {}, cancel)
+            .await
+    }
+
+    /// Uploads the file at `path` as a new node under `parent` while reporting
+    /// plaintext transfer progress.
+    ///
+    /// Behaves like [`MegaClient::upload_file`] with the same metadata, name,
+    /// modification-date and fingerprint semantics, whole-upload retry
+    /// policy, wire format and errors. `total` is the file size declared by
+    /// file metadata and `transferred` counts plaintext bytes accepted by the
+    /// upload server in encrypted packs; ciphertext bytes and failed packs
+    /// never contribute.
+    ///
+    /// Once validation, metadata reading, fingerprinting (when applicable),
+    /// opening the file for the attempt, the `u` request, URL validation and
+    /// cipher setup have succeeded, one initial `0/total` snapshot is delivered
+    /// inline immediately before the first source read or pack POST. Each
+    /// later snapshot is delivered after a pack succeeds and only when
+    /// `transferred` changes, so values strictly increase within one attempt
+    /// and every snapshot satisfies `0 <= transferred <= total`. An empty file
+    /// delivers exactly one `0/0` snapshot. A pack that fails a request or
+    /// returns an error code contributes no snapshot.
+    ///
+    /// Each whole-upload retry reopens the file and starts the next attempt
+    /// with a fresh `0/total` snapshot, so values may decrease between
+    /// attempts, while `total/total` is delivered at most once per attempt. A
+    /// file shorter or longer than its metadata size or a local read error
+    /// returns an error without a false completion: snapshots reflect only the
+    /// initial state and packs already accepted. `transferred == total` means
+    /// all plaintext bytes were accepted in packs, not that `p` succeeded: the
+    /// final snapshot precedes `p`, and a failure at `p` emits no further
+    /// snapshot. Errors before data transfer (invalid input, missing session,
+    /// pre-cancellation, metadata, fingerprint, file-open, `u` request or URL
+    /// validation failure or cipher setup failure) invoke no observer;
+    /// cancellation and any other error deliver no further snapshot after
+    /// they return. The observer runs inline on the calling task without
+    /// spawning, sees
+    /// only byte counts and runs without any client lock held; it must return
+    /// promptly.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`MegaClient::upload_file`].
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::{ClientOptions, MegaClient, TransferProgress};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), meganz_api_rs::Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client
+    ///     .login("user@example.invalid", "synthetic-passphrase", &cancel)
+    ///     .await?;
+    /// let nodes = client.nodes(&cancel).await?;
+    /// let root = nodes
+    ///     .into_iter()
+    ///     .find(|node| node.parent_id().is_none())
+    ///     .ok_or_else(|| meganz_api_rs::Error::UnexpectedResponse("root not found".to_owned()))?;
+    /// let created = client
+    ///     .upload_file_with_progress(
+    ///         "report.bin",
+    ///         &root,
+    ///         |progress: TransferProgress| {
+    ///             let _ = progress.total();
+    ///         },
+    ///         &cancel,
+    ///     )
+    ///     .await?;
+    /// let _ = created.id();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn upload_file_with_progress(
+        &self,
+        path: impl AsRef<Path>,
+        parent: &Node,
+        mut progress: impl FnMut(TransferProgress),
+        cancel: &CancellationToken,
+    ) -> Result<Node, Error> {
         let path = path.as_ref();
         let name = upload_file_name(path)?;
         validate_upload_parent(parent)?;
@@ -353,6 +635,12 @@ impl MegaClient {
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
+        let spec = UploadSpec {
+            attributes: &attributes,
+            size,
+            parent,
+            master_key: &master_key,
+        };
 
         let mut attempt: u32 = 0;
         loop {
@@ -362,15 +650,8 @@ impl MegaClient {
             attempt = attempt.saturating_add(1);
             let outcome = {
                 let mut file = tokio::fs::File::open(path).await?;
-                self.upload_stream_attempt(
-                    &attributes,
-                    &mut file,
-                    size,
-                    parent,
-                    &master_key,
-                    cancel,
-                )
-                .await
+                self.upload_stream_attempt(&spec, &mut file, &mut progress, cancel)
+                    .await
             };
             match outcome {
                 Ok(node) => return Ok(node),
@@ -385,15 +666,19 @@ impl MegaClient {
         }
     }
 
-    async fn upload_attempt(
+    async fn upload_attempt<P: FnMut(TransferProgress)>(
         &self,
-        attributes: &Attributes,
+        spec: &UploadSpec<'_>,
         plaintext: &[u8],
-        size: u64,
-        parent: &Node,
-        master_key: &[u8; 16],
+        progress: &mut P,
         cancel: &CancellationToken,
     ) -> Result<Node, AttemptError> {
+        let UploadSpec {
+            attributes,
+            size,
+            parent,
+            master_key,
+        } = *spec;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled.into());
         }
@@ -428,9 +713,13 @@ impl MegaClient {
             return Err(Error::Crypto("encrypted size mismatch".to_owned()).into());
         }
         let meta_mac = Zeroizing::new(cipher.meta_mac());
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled.into());
+        }
+        progress(TransferProgress::new(0, size));
 
         let completion_handle = self
-            .upload_packs(&base_url, &ciphertext, size, cancel)
+            .upload_packs(&base_url, &ciphertext, size, progress, cancel)
             .await?;
 
         let encrypted_attributes = Zeroizing::new(attributes.encrypt(&file_key[..])?);
@@ -456,15 +745,23 @@ impl MegaClient {
             })
     }
 
-    async fn upload_stream_attempt<R: AsyncRead + Unpin>(
+    async fn upload_stream_attempt<R, P>(
         &self,
-        attributes: &Attributes,
+        spec: &UploadSpec<'_>,
         reader: &mut R,
-        size: u64,
-        parent: &Node,
-        master_key: &[u8; 16],
+        progress: &mut P,
         cancel: &CancellationToken,
-    ) -> Result<Node, AttemptError> {
+    ) -> Result<Node, AttemptError>
+    where
+        R: AsyncRead + Unpin,
+        P: FnMut(TransferProgress),
+    {
+        let UploadSpec {
+            attributes,
+            size,
+            parent,
+            master_key,
+        } = *spec;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled.into());
         }
@@ -490,6 +787,11 @@ impl MegaClient {
         let positions = chunk_positions(size);
         let pack_sizes = chunk_pack_sizes(&positions, size, self.transport.chunks_pack_size());
         let mut read_buf = Zeroizing::new(vec![0u8; UPLOAD_BUFFER_SIZE]);
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled.into());
+        }
+        let mut last_reported = 0u64;
+        progress(TransferProgress::new(0, size));
         let mut offset: u64 = 0;
         let mut completion_handle: Option<String> = None;
         let last_index = pack_sizes.len().saturating_sub(1);
@@ -562,6 +864,7 @@ impl MegaClient {
             offset = offset
                 .checked_add(pack_size)
                 .ok_or_else(|| Error::Crypto("upload offset overflow".to_owned()))?;
+            report_upload_progress(progress, &mut last_reported, offset, size);
         }
 
         if offset != size {
@@ -598,15 +901,17 @@ impl MegaClient {
             })
     }
 
-    async fn upload_packs(
+    async fn upload_packs<P: FnMut(TransferProgress)>(
         &self,
         base_url: &str,
         ciphertext: &[u8],
         size: u64,
+        progress: &mut P,
         cancel: &CancellationToken,
     ) -> Result<String, AttemptError> {
         let positions = chunk_positions(size);
         let pack_sizes = chunk_pack_sizes(&positions, size, self.transport.chunks_pack_size());
+        let mut last_reported = 0u64;
         let mut offset: u64 = 0;
         let mut completion_handle: Option<String> = None;
         for pack_size in pack_sizes {
@@ -642,6 +947,7 @@ impl MegaClient {
             offset = offset
                 .checked_add(pack_size)
                 .ok_or_else(|| Error::Crypto("upload offset overflow".to_owned()))?;
+            report_upload_progress(progress, &mut last_reported, offset, size);
         }
         if offset != size {
             return Err(Error::Crypto("upload pack sizes do not cover content".to_owned()).into());
@@ -649,6 +955,18 @@ impl MegaClient {
         completion_handle.ok_or_else(|| {
             Error::UnexpectedResponse("missing upload completion handle".to_owned()).into()
         })
+    }
+}
+
+fn report_upload_progress(
+    progress: &mut impl FnMut(TransferProgress),
+    last_reported: &mut u64,
+    transferred: u64,
+    total: u64,
+) {
+    if transferred != *last_reported {
+        *last_reported = transferred;
+        progress(TransferProgress::new(transferred, total));
     }
 }
 
@@ -763,11 +1081,13 @@ fn decode_created_node(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     use std::future::Future;
     use std::io;
     use std::net::SocketAddr;
     use std::path::PathBuf;
     use std::pin::Pin;
+    use std::rc::Rc;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, Mutex};
     use std::task::{Context, Poll};
@@ -845,6 +1165,13 @@ mod tests {
 
     fn completion_handle() -> String {
         base64_url_encode(&[0x5au8; 27])
+    }
+
+    fn progress_pairs(snapshots: &[TransferProgress]) -> Vec<(u64, u64)> {
+        snapshots
+            .iter()
+            .map(|progress| (progress.transferred(), progress.total()))
+            .collect()
     }
 
     fn directory_node(id: &str) -> Node {
@@ -1870,16 +2197,16 @@ mod tests {
         let master_key = Zeroizing::new(client.master_key().expect("master key"));
         let attributes = Attributes::new("file-read-error.bin");
         let mut reader = ScriptedReader::failing_after(&plain, 150_000);
+        let spec = UploadSpec {
+            attributes: &attributes,
+            size: plain.len() as u64,
+            parent: &parent,
+            master_key: &master_key,
+        };
+        let mut progress = |_progress: TransferProgress| {};
 
         let result = client
-            .upload_stream_attempt(
-                &attributes,
-                &mut reader,
-                plain.len() as u64,
-                &parent,
-                &master_key,
-                &cancel,
-            )
+            .upload_stream_attempt(&spec, &mut reader, &mut progress, &cancel)
             .await;
         match result {
             Err(AttemptError::Fatal(Error::Io(error))) => {
@@ -3017,6 +3344,972 @@ mod tests {
         assert_eq!(reader.reads, 0);
 
         assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn upload_bytes_with_progress_reports_each_accepted_pack() {
+        let plain = synthetic_plaintext(300_000);
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-bytes"),
+            text_responder(""),
+            text_responder(handle),
+            create_node_responder("FILE3001", plain.len() as i64, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let snapshots = Rc::new(RefCell::new(Vec::new()));
+        let observer = Rc::clone(&snapshots);
+
+        let node = client
+            .upload_bytes_with_progress(
+                "progress-bytes.bin",
+                &plain,
+                &parent,
+                None,
+                move |progress| observer.borrow_mut().push(progress),
+                &cancel,
+            )
+            .await
+            .expect("upload bytes with progress succeeds");
+
+        assert_eq!(node.id(), "FILE3001");
+        {
+            let recorded = snapshots.borrow();
+            assert_eq!(
+                progress_pairs(recorded.as_slice()),
+                vec![(0, 300_000), (131_072, 300_000), (300_000, 300_000)]
+            );
+            assert_eq!(
+                recorded
+                    .iter()
+                    .filter(|progress| progress.is_complete())
+                    .count(),
+                1
+            );
+            assert!(recorded.windows(2).all(|pair| {
+                pair[0].transferred() < pair[1].transferred() && pair[0].total() == pair[1].total()
+            }));
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[1].path, "/upload/progress-bytes/0");
+        assert_eq!(requests[2].path, "/upload/progress-bytes/131072");
+        assert_eq!(requests[3].json_body()[0]["a"], "p");
+    }
+
+    #[tokio::test]
+    async fn upload_bytes_with_progress_retry_resets_to_zero_and_ignores_failed_pack() {
+        let plain = synthetic_plaintext(300_000);
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-bytes-retry"),
+            text_responder(""),
+            text_responder("-4"),
+            upload_url_responder("/upload/progress-bytes-retry"),
+            text_responder(""),
+            text_responder(handle),
+            create_node_responder("FILE3002", plain.len() as i64, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 2,
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_bytes_with_progress(
+                "retry-progress.bin",
+                &plain,
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("bytes upload succeeds after retry");
+
+        assert_eq!(node.id(), "FILE3002");
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![
+                (0, 300_000),
+                (131_072, 300_000),
+                (0, 300_000),
+                (131_072, 300_000),
+                (300_000, 300_000),
+            ]
+        );
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 7);
+        assert_eq!(requests[2].path, "/upload/progress-bytes-retry/131072");
+        assert_eq!(requests[6].json_body()[0]["a"], "p");
+    }
+
+    #[tokio::test]
+    async fn upload_bytes_with_progress_retry_after_first_pack_failure_repeats_initial_snapshot() {
+        let plain = synthetic_plaintext(100);
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-bytes-first-fail"),
+            text_responder("-4"),
+            upload_url_responder("/upload/progress-bytes-first-fail"),
+            text_responder(handle),
+            create_node_responder("FILE3003", plain.len() as i64, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 2,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_bytes_with_progress(
+                "first-fail.bin",
+                &plain,
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("bytes upload succeeds on second attempt");
+
+        assert_eq!(node.id(), "FILE3003");
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 100), (0, 100), (100, 100)]
+        );
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 5);
+        assert_eq!(requests[4].json_body()[0]["a"], "p");
+    }
+
+    #[tokio::test]
+    async fn upload_bytes_with_progress_zero_byte_emits_single_zero_snapshot() {
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-empty-bytes"),
+            text_responder(handle),
+            create_node_responder("FILE3004", 0, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_bytes_with_progress(
+                "empty.bin",
+                &[],
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("empty bytes upload succeeds");
+
+        assert_eq!(node.id(), "FILE3004");
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 0)]);
+        assert_eq!(snapshots.len(), 1);
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert!(requests[1].body.is_empty());
+    }
+
+    #[tokio::test]
+    async fn upload_bytes_with_progress_node_creation_failure_emits_no_further_snapshot() {
+        let plain = synthetic_plaintext(300_000);
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-bytes-create-fail"),
+            text_responder(""),
+            text_responder(handle),
+            json_responder("[-8]"),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_bytes_with_progress(
+                "create-fail.bin",
+                &plain,
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("node creation fails");
+
+        assert_eq!(error.api_code(), Some(-8));
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 300_000), (131_072, 300_000), (300_000, 300_000)]
+        );
+        assert_eq!(snapshots.len(), 3);
+        assert_eq!(
+            snapshots
+                .iter()
+                .filter(|progress| progress.is_complete())
+                .count(),
+            1
+        );
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[3].json_body()[0]["a"], "p");
+    }
+
+    #[tokio::test]
+    async fn upload_file_with_progress_reports_total_from_metadata_and_each_pack() {
+        let dir = temp_directory().await;
+        let path = dir.join("progress-file.bin");
+        let plain = synthetic_plaintext(300_000);
+        write_source_file_with_mtime(&path, &plain, 1_700_000_000).await;
+        let declared_size = tokio::fs::metadata(&path)
+            .await
+            .expect("source metadata")
+            .len();
+        assert_eq!(declared_size, plain.len() as u64);
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-file"),
+            text_responder(""),
+            text_responder(handle),
+            create_node_responder("FILE3010", declared_size as i64, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_file_with_progress(&path, &parent, |progress| snapshots.push(progress), &cancel)
+            .await
+            .expect("file upload with progress succeeds");
+
+        assert_eq!(node.id(), "FILE3010");
+        assert_eq!(node.size(), declared_size as i64);
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![
+                (0, declared_size),
+                (131_072, declared_size),
+                (declared_size, declared_size),
+            ]
+        );
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[1].path, "/upload/progress-file/0");
+        assert_eq!(requests[2].path, "/upload/progress-file/131072");
+        assert_eq!(requests[3].json_body()[0]["a"], "p");
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_with_progress_retry_rewinds_and_resets_snapshot() {
+        let dir = temp_directory().await;
+        let path = dir.join("progress-retry.bin");
+        let plain = synthetic_plaintext(300_000);
+        write_source_file_with_mtime(&path, &plain, 1_700_000_222).await;
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-file-retry"),
+            text_responder(""),
+            text_responder("-4"),
+            upload_url_responder("/upload/progress-file-retry"),
+            text_responder(""),
+            text_responder(handle),
+            create_node_responder("FILE3011", plain.len() as i64, 1_700_000_222),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 2,
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_file_with_progress(&path, &parent, |progress| snapshots.push(progress), &cancel)
+            .await
+            .expect("file upload retries and succeeds");
+
+        assert_eq!(node.id(), "FILE3011");
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![
+                (0, 300_000),
+                (131_072, 300_000),
+                (0, 300_000),
+                (131_072, 300_000),
+                (300_000, 300_000),
+            ]
+        );
+        assert_eq!(
+            snapshots
+                .iter()
+                .filter(|progress| progress.is_complete())
+                .count(),
+            1
+        );
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 7);
+        assert_eq!(requests[2].path, "/upload/progress-file-retry/131072");
+        assert_eq!(requests[6].json_body()[0]["a"], "p");
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_with_progress_zero_byte_emits_single_zero_snapshot() {
+        let dir = temp_directory().await;
+        let path = dir.join("progress-empty.bin");
+        write_source_file_with_mtime(&path, &[], 1_700_000_000).await;
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-empty-file"),
+            text_responder(handle),
+            create_node_responder("FILE3012", 0, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_file_with_progress(&path, &parent, |progress| snapshots.push(progress), &cancel)
+            .await
+            .expect("empty file upload succeeds");
+
+        assert_eq!(node.id(), "FILE3012");
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 0)]);
+        assert_eq!(snapshots.len(), 1);
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert!(requests[1].body.is_empty());
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_with_progress_node_creation_failure_emits_no_further_snapshot() {
+        let dir = temp_directory().await;
+        let path = dir.join("progress-create-fail.bin");
+        let plain = synthetic_plaintext(100);
+        write_source_file_with_mtime(&path, &plain, 1_700_000_000).await;
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-file-create-fail"),
+            text_responder(handle),
+            json_responder("[-8]"),
+        ])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_file_with_progress(&path, &parent, |progress| snapshots.push(progress), &cancel)
+            .await
+            .expect_err("file node creation fails");
+
+        assert_eq!(error.api_code(), Some(-8));
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 100), (100, 100)]);
+        assert_eq!(snapshots.len(), 2);
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[2].json_body()[0]["a"], "p");
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_reports_each_pack_with_declared_total() {
+        let plain = synthetic_plaintext(300_000);
+        let declared_size = plain.len() as u64;
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-reader"),
+            text_responder(""),
+            text_responder(handle),
+            create_node_responder("FILE3020", declared_size as i64, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_reader_with_progress(
+                "progress-reader.bin",
+                &mut reader,
+                declared_size,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("reader upload with progress succeeds");
+
+        assert_eq!(node.id(), "FILE3020");
+        assert_eq!(node.size(), declared_size as i64);
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![
+                (0, declared_size),
+                (131_072, declared_size),
+                (declared_size, declared_size),
+            ]
+        );
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[1].path, "/upload/progress-reader/0");
+        assert_eq!(requests[2].path, "/upload/progress-reader/131072");
+        assert_eq!(requests[3].json_body()[0]["a"], "p");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_zero_byte_emits_single_zero_snapshot() {
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-empty-reader"),
+            text_responder(handle),
+            create_node_responder("FILE3021", 0, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&[]);
+        let mut snapshots = Vec::new();
+
+        let node = client
+            .upload_reader_with_progress(
+                "progress-empty-reader.bin",
+                &mut reader,
+                0,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("empty reader upload succeeds");
+
+        assert_eq!(node.id(), "FILE3021");
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 0)]);
+        assert_eq!(snapshots.len(), 1);
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert!(requests[1].body.is_empty());
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_short_source_never_reports_total() {
+        let plain = synthetic_plaintext(150_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-reader-short"),
+            text_responder(""),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_reader_with_progress(
+                "short.bin",
+                &mut reader,
+                200_000,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("short source rejected");
+
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source ended before declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 200_000), (131_072, 200_000)]
+        );
+        assert!(snapshots.iter().all(|progress| !progress.is_complete()));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].body.len(), 131_072);
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_long_source_never_reports_total() {
+        let plain = synthetic_plaintext(200_001);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-reader-long"),
+            text_responder(""),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_reader_with_progress(
+                "long.bin",
+                &mut reader,
+                200_000,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("long source rejected");
+
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source exceeds declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 200_000), (131_072, 200_000)]
+        );
+        assert!(snapshots.iter().all(|progress| !progress.is_complete()));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].path, "/upload/progress-reader-long/0");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_io_error_reports_only_accepted_packs() {
+        let plain = synthetic_plaintext(200_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-reader-io"),
+            text_responder(""),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::failing_after(&plain, 150_000);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_reader_with_progress(
+                "io-error.bin",
+                &mut reader,
+                200_000,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("reader I/O failure");
+
+        match error {
+            Error::Io(error) => assert_eq!(error.kind(), io::ErrorKind::Other),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 200_000), (131_072, 200_000)]
+        );
+        assert!(snapshots.iter().all(|progress| !progress.is_complete()));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].body.len(), 131_072);
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_pack_failure_emits_no_snapshot_for_failed_pack() {
+        let plain = synthetic_plaintext(300_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-reader-pack-fail"),
+            text_responder(""),
+            text_responder("-4"),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 3,
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_reader_with_progress(
+                "pack-fail.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("retryable pack code is returned directly");
+
+        assert_eq!(error.api_code(), Some(-4));
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 300_000), (131_072, 300_000)]
+        );
+        assert!(snapshots.iter().all(|progress| !progress.is_complete()));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[2].path, "/upload/progress-reader-pack-fail/131072");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_with_progress_cancellation_in_flight_emits_no_snapshot_for_pack() {
+        let plain = synthetic_plaintext(300_000);
+        let cancel = CancellationToken::new();
+        let (seen_tx, seen_rx) = oneshot::channel::<()>();
+        let (release_tx, release_rx) = oneshot::channel::<()>();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/progress-reader-cancel"),
+            text_responder(""),
+            Box::new(move |_request, stream| {
+                Box::pin(async move {
+                    let _ = seen_tx.send(());
+                    let _ = release_rx.await;
+                    drop(stream);
+                })
+            }),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+        let snapshots = Rc::new(RefCell::new(Vec::new()));
+        let observer = Rc::clone(&snapshots);
+
+        let upload = client.upload_reader_with_progress(
+            "cancel-progress.bin",
+            &mut reader,
+            plain.len() as u64,
+            &parent,
+            move |progress| observer.borrow_mut().push(progress),
+            &cancel,
+        );
+        let canceller = async {
+            seen_rx.await.expect("second pack request observed");
+            cancel.cancel();
+            let _ = release_tx.send(());
+        };
+        let (result, ()) = tokio::join!(upload, canceller);
+        let error = result.expect_err("cancelled during second pack");
+        assert!(matches!(error, Error::Cancelled));
+        {
+            let recorded = snapshots.borrow();
+            assert_eq!(
+                progress_pairs(recorded.as_slice()),
+                vec![(0, 300_000), (131_072, 300_000)]
+            );
+            assert!(recorded.iter().all(|progress| !progress.is_complete()));
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[2].path, "/upload/progress-reader-cancel/131072");
+    }
+
+    #[tokio::test]
+    async fn upload_with_progress_pre_transfer_failures_emit_no_snapshot() {
+        let server = MockServer::start(Vec::new()).await;
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let file_parent = file_node("FILE3099");
+
+        let logged_out = server.client_with(UploadTestOptions::default());
+        let mut snapshots = Vec::new();
+        let error = logged_out
+            .upload_bytes_with_progress(
+                "a.bin",
+                b"data",
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("logged out bytes upload");
+        assert!(matches!(error, Error::NotLoggedIn));
+        assert!(snapshots.is_empty());
+
+        let client = restored_client(&server, UploadTestOptions::default());
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_bytes_with_progress(
+                "",
+                b"data",
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("empty bytes name");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert!(snapshots.is_empty());
+
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_bytes_with_progress(
+                "a.bin",
+                b"data",
+                &file_parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("file parent for bytes");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert!(snapshots.is_empty());
+
+        let dir = temp_directory().await;
+        let missing = dir.join("missing.bin");
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_file_with_progress(
+                &missing,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("missing file");
+        assert!(matches!(error, Error::Io(_)));
+        assert!(snapshots.is_empty());
+
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_file_with_progress("", &parent, |progress| snapshots.push(progress), &cancel)
+            .await
+            .expect_err("empty file path");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert!(snapshots.is_empty());
+
+        let source = dir.join("valid.bin");
+        tokio::fs::write(&source, b"data")
+            .await
+            .expect("write source");
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_file_with_progress(
+                &source,
+                &file_parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("file parent for file");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert!(snapshots.is_empty());
+
+        let mut reader = ScriptedReader::new(b"data");
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_reader_with_progress(
+                "a.bin",
+                &mut reader,
+                4,
+                &file_parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("file parent for reader");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert_eq!(reader.reads, 0);
+        assert!(snapshots.is_empty());
+
+        let mut reader = ScriptedReader::new(b"data");
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_reader_with_progress(
+                "a.bin",
+                &mut reader,
+                u64::MAX,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("oversized reader");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert_eq!(reader.reads, 0);
+        assert!(snapshots.is_empty());
+
+        cancel.cancel();
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_bytes_with_progress(
+                "a.bin",
+                b"data",
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("pre-cancelled bytes");
+        assert!(matches!(error, Error::Cancelled));
+        assert!(snapshots.is_empty());
+
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_file_with_progress(
+                &missing,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("pre-cancelled file");
+        assert!(matches!(error, Error::Cancelled));
+        assert!(snapshots.is_empty());
+
+        let mut reader = ScriptedReader::new(b"data");
+        let mut snapshots = Vec::new();
+        let error = client
+            .upload_reader_with_progress(
+                "a.bin",
+                &mut reader,
+                4,
+                &parent,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("pre-cancelled reader");
+        assert!(matches!(error, Error::Cancelled));
+        assert_eq!(reader.reads, 0);
+        assert!(snapshots.is_empty());
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn upload_with_progress_invalid_upload_url_emits_no_snapshot() {
+        let server = MockServer::start(vec![json_responder(
+            "[{\"p\":\"ftp://upload.example.invalid/session\"}]",
+        )])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut snapshots = Vec::new();
+
+        let error = client
+            .upload_bytes_with_progress(
+                "a.bin",
+                b"data",
+                &parent,
+                None,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("invalid upload URL");
+
+        match error {
+            Error::UnexpectedResponse(message) => {
+                assert_eq!(message, "invalid upload url response");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(snapshots.is_empty());
+        assert_eq!(server.requests().await.len(), 1);
     }
 
     async fn start_abort_upload_server() -> (
