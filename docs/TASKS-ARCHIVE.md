@@ -641,3 +641,36 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** CI `ubuntu-latest / 1.80` failed because the lockfile selected
   crates requiring Rust 1.85+ and edition 2024; release tag `v0.1.0` follows
   this fix.
+
+### T-124 - 0.2.0 streaming and progress API contract
+
+- **Status:** done. Canon: commit `64168ec` adds D-016 and updates D-010/D-013;
+  docs-only, no version bump, gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** -.
+- **Scope:** `docs/DECISIONS.md` (add D-016 and amend or supersede the
+  affected clauses of D-010 and D-013), `docs/OPEN-QUESTIONS.md` only if a
+  real owner question remains. Docs-only; no source, manifest or version
+  changes.
+- **Acceptance:**
+  - D-016 records exact public names, signatures and rustdoc contracts for:
+    bounded-memory `upload_file`; upload from a non-seekable
+    `AsyncRead + Unpin` with caller-declared size; and progress reporting for
+    both downloads and uploads without changing any existing 0.1.0 method
+    signature.
+  - D-016 fixes the behavior for streaming metadata and fingerprint
+    attributes, retry policy for seekable versus non-seekable sources, length
+    mismatch and I/O errors, cancellation, and the guarantee that a failed,
+    cancelled or wrong-length upload never sends the node-creating `p`
+    request.
+  - D-016 fixes progress semantics: public progress type and observer shape,
+    plaintext byte units, total source, final-event timing, zero-byte input,
+    upload retry rewind/reset behavior, and silence after error or cancel;
+    progress never exposes names, keys or plaintext.
+  - D-010 and D-013 point to D-016 where their 0.1.0 restrictions are lifted;
+    T-125..T-128 have no unresolved API question. Gate prints `GATE PASSED`;
+    no version bump or changelog entry.
+- **Notes:** approved 0.2.0 scope: streaming uploads, transfer progress,
+  honest MSRV with a lockfile-free consumer check, examples/docs and release
+  readiness. Prefer additive APIs. Use `CancellationToken` last and typed
+  errors; add no dependency unless justified.
