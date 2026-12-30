@@ -50,7 +50,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-125 | M6 | Streaming upload from `AsyncRead` | done | T-124 |
 | T-126 | M6 | Bounded-memory `upload_file` with seekable retries | done | T-125 |
 | T-127 | M6 | Download progress reporting | done | T-126 |
-| T-128 | M6 | Upload progress reporting | in-progress | T-127 |
+| T-128 | M6 | Upload progress reporting | done | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | planned | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | planned | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | planned | T-124..T-130 |
@@ -87,31 +87,8 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M6 - Streaming uploads, progress and 0.2.0
 
-T-124, T-125, T-126 and T-127 are completed and archived in
+T-124, T-125, T-126, T-127 and T-128 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
-
-### T-128 - Upload progress reporting
-
-- **Status:** in-progress (branch: feat/upload-progress).
-- **Milestone:** M6.
-- **Blocker:** T-127.
-- **Scope:** `src/client/upload.rs`, `src/client/mod.rs`/`src/lib.rs` only if
-  D-016 adds exports, rustdoc, offline tests. Owns version 0.1.4 and the top
-  `CHANGELOG.md` section. Existing upload method signatures stay unchanged.
-- **Acceptance:**
-  - All upload entry points listed in D-016 (bytes, file and non-seekable
-    reader) report plaintext progress with total equal to the declared size.
-  - Progress sequence, retry rewind/reset behavior, final callback timing
-    relative to `p` and return, zero-byte input, short/long reader, local I/O
-    error, pack/API failure and cancellation match D-016 exactly; no callback
-    after error or cancel and no false completion on a failed attempt.
-  - Existing upload methods that D-016 leaves unchanged keep signatures and
-    behavior; progress values and formatting carry no names, keys, URLs or
-    plaintext; the observer runs inline without new tasks.
-  - Offline loopback tests cover progress for bytes, file and reader uploads,
-    multi-pack totals, zero-byte upload, retry rewind, node-creation failure
-    and cancellation.
-- **Notes:** reuse the T-127 progress type; no duplicate type or dependency.
 
 ### T-129 - Honest MSRV and lockfile-free consumer CI
 

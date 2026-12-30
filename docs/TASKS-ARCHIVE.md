@@ -765,3 +765,28 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     unchanged legacy behavior.
 - **Notes:** progress counts plaintext written, not encrypted bytes read. Do
   not hold client locks across callbacks.
+
+### T-128 - Upload progress reporting
+
+- **Status:** done. Canon: commit `0edafb8` adds the three upload
+  `_with_progress` methods over `TransferProgress` with D-016 accepted-pack
+  snapshots, retry resets and node-creation timing; 0.1.4; gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-127.
+- **Scope:** `src/client/upload.rs`, `src/client/mod.rs`/`src/lib.rs` only if
+  D-016 adds exports, rustdoc, offline tests. Owns version 0.1.4 and the top
+  `CHANGELOG.md` section. Existing upload method signatures stay unchanged.
+- **Acceptance:**
+  - All upload entry points listed in D-016 (bytes, file and non-seekable
+    reader) report plaintext progress with total equal to the declared size.
+  - Progress sequence, retry rewind/reset behavior, final callback timing
+    relative to `p` and return, zero-byte input, short/long reader, local I/O
+    error, pack/API failure and cancellation match D-016 exactly; no callback
+    after error or cancel and no false completion on a failed attempt.
+  - Existing upload methods that D-016 leaves unchanged keep signatures and
+    behavior; progress values and formatting carry no names, keys, URLs or
+    plaintext; the observer runs inline without new tasks.
+  - Offline loopback tests cover progress for bytes, file and reader uploads,
+    multi-pack totals, zero-byte upload, retry rewind, node-creation failure
+    and cancellation.
+- **Notes:** reuse the T-127 progress type; no duplicate type or dependency.
