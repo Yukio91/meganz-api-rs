@@ -49,7 +49,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-124 | M6 | 0.2.0 streaming and progress API contract | done | - |
 | T-125 | M6 | Streaming upload from `AsyncRead` | done | T-124 |
 | T-126 | M6 | Bounded-memory `upload_file` with seekable retries | done | T-125 |
-| T-127 | M6 | Download progress reporting | planned | T-126 |
+| T-127 | M6 | Download progress reporting | in-progress | T-126 |
 | T-128 | M6 | Upload progress reporting | planned | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | planned | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | planned | T-129 |
@@ -92,7 +92,7 @@ T-124, T-125 and T-126 are completed and archived in
 
 ### T-127 - Download progress reporting
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/download-progress).
 - **Milestone:** M6.
 - **Blocker:** T-126 (shared manifest and changelog sequencing).
 - **Scope:** new `src/model/transfer.rs` (or the D-016 location),
