@@ -52,7 +52,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-127 | M6 | Download progress reporting | done | T-126 |
 | T-128 | M6 | Upload progress reporting | done | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
-| T-130 | M6 | Compile-checked examples and 0.2.0 user docs | planned | T-129 |
+| T-130 | M6 | Compile-checked examples and 0.2.0 user docs | in-progress | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | planned | T-124..T-130 |
 
 ## M0 task details
@@ -92,7 +92,7 @@ T-124, T-125, T-126, T-127, T-128 and T-129 are completed and archived in
 
 ### T-130 - Compile-checked examples and 0.2.0 user docs
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/examples-docs).
 - **Milestone:** M6.
 - **Blocker:** T-129.
 - **Scope:** `examples/*.rs`, `README.md`, `docs/USAGE.md`, crate-level
