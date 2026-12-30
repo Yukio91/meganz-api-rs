@@ -20,9 +20,11 @@ endorsed by MEGA. Its public feature set follows the MIT-licensed C# package
 - **Public links:** export file and folder links (legacy and migrated
   `^!keys` accounts), parse file and folder links, resolve file metadata and
   folder trees, and download linked files.
-- **Transfers:** chunked uploads from bytes or files, streaming downloads to
-  writers, atomic file downloads and in-memory downloads with MetaMac
-  verification, plus thumbnail/preview attribute downloads.
+- **Transfers:** chunked uploads from bytes, bounded-memory file streaming or
+  any non-seekable `AsyncRead` source, streaming downloads to writers, atomic
+  file downloads and in-memory downloads with MetaMac verification, inline
+  plaintext progress reporting via `TransferProgress`, plus thumbnail/preview
+  attribute downloads.
 - **Transport and safety:** bounded retries with exponential backoff, hashcash
   challenges, request/connect timeouts, cancellation tokens on every async I/O
   call, redacted errors and tracing.
@@ -33,24 +35,25 @@ endorsed by MEGA. Its public feature set follows the MIT-licensed C# package
 | Account | `account_info`, `session_history` |
 | Nodes | `nodes`, `children`, `create_folder`, `rename`, `move_node`, `delete` |
 | Links | `download_link`, `PublicLink::parse`, `node_from_link`, `nodes_from_link` |
-| Transfers | `download_to_bytes`, `download_to_writer`, `download_to_file`, `upload_bytes`, `upload_file`, `download_file_attribute` |
+| Downloads | `download_to_bytes`, `download_to_writer`, `download_to_file`, `download_to_bytes_with_progress`, `download_to_writer_with_progress`, `download_to_file_with_progress`, `download_file_attribute` |
+| Uploads | `upload_bytes`, `upload_file`, `upload_reader`, `upload_bytes_with_progress`, `upload_file_with_progress`, `upload_reader_with_progress` |
+| Progress | `TransferProgress` |
 
 The finalized method names are recorded in
-[`docs/DECISIONS.md`](docs/DECISIONS.md) (D-013). Compared with the C#
+[`docs/DECISIONS.md`](docs/DECISIONS.md) (D-013, D-016). Compared with the C#
 `MegaApiClient`, exceptions, events and progress callbacks are replaced by
-typed `Error` results, cancellation tokens and explicit `PublicLink` values;
-uploads accept bytes or file paths and do not support non-seekable streams
-(D-010). The full usage guide lives in [`docs/USAGE.md`](docs/USAGE.md).
+typed `Error` results, cancellation tokens, explicit `PublicLink` values and
+inline `TransferProgress` observers; uploads accept bytes, file paths or
+non-seekable `AsyncRead` streams (D-010, D-016). The full usage guide lives in
+[`docs/USAGE.md`](docs/USAGE.md).
 
 ## Installation
 
-The crate is prepared for its `0.1.0` release; crates.io publication, tag
-creation and pushing remain owner steps. Until a release is published, depend
-on the repository:
+Add the crate from crates.io to `Cargo.toml`:
 
 ```toml
 [dependencies]
-meganz-api-rs = { git = "https://github.com/Yukio91/meganz-api-rs" }
+meganz-api-rs = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 ```
@@ -59,9 +62,9 @@ Minimum supported Rust version: **1.88** (edition 2021).
 
 ## Quickstart
 
-The example reads credentials from environment variables, logs in, lists the
-root folder's children and logs out. Save it as `examples/quickstart.rs` or
-adapt it to your application:
+The example matches [`examples/quickstart.rs`](examples/quickstart.rs): it
+reads credentials from environment variables, logs in, lists the root folder's
+children and logs out.
 
 ```rust,no_run
 use meganz_api_rs::{ClientOptions, Error, MegaClient, NodeType};
@@ -91,6 +94,10 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 ```
+
+See [`examples/upload_file.rs`](examples/upload_file.rs) for a bounded-memory
+upload with progress and [`examples/download_progress.rs`](examples/download_progress.rs)
+for a public-link download with progress.
 
 ## Authentication and MFA
 
@@ -181,6 +188,7 @@ out of this repository.
 
 ```sh
 cargo fmt --check
+cargo check --examples --all-features
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 cargo doc --no-deps

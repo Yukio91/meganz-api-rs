@@ -826,3 +826,34 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   preferred over upper-pinning transitive dependencies; the committed
   `Cargo.lock` does not constrain external consumers. Avoid unrelated
   dependency changes unless required by the lockfile regeneration.
+
+### T-130 - Compile-checked examples and 0.2.0 user docs
+
+- **Status:** done. Canon: commit `e3e3db0` adds `examples/quickstart.rs`,
+  `examples/upload_file.rs` and `examples/download_progress.rs`, checks
+  examples in CI, updates README for crates.io `0.2` and documents streaming
+  uploads and D-016 progress semantics in `docs/USAGE.md`; docs/examples only,
+  no version bump; gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-129.
+- **Scope:** `examples/*.rs`, `README.md`, `docs/USAGE.md`, crate-level
+  rustdoc in `src/lib.rs`, `.github/workflows/ci.yml` (examples check only),
+  docs references. Docs/examples only; no version bump or changelog section.
+- **Acceptance:**
+  - `examples/` adds runnable examples for login/list/logout, file upload
+    (including bounded-memory `upload_file`), and download with progress
+    using the 0.2.0 APIs; inputs come from arguments or environment
+    variables, no credentials or real data are embedded, and CI never runs
+    them against a live endpoint.
+  - `cargo check --examples --all-features` passes and CI's stable job checks
+    examples as well; all rustdoc examples still compile under
+    `cargo test --doc`.
+  - README quickstart matches `examples/quickstart.rs`; the installation
+    section targets crates.io `meganz-api-rs = "0.2"` and drops stale
+    "prepared for 0.1.0" and git-dependency wording; the API table includes
+    streaming upload and progress methods and the new MSRV.
+  - `docs/USAGE.md` documents streaming upload limits/retry/fingerprint
+    rules, bounded-memory `upload_file`, download/upload progress semantics,
+    and points to D-016 and D-017; no claim contradicts D-016 or the code.
+- **Notes:** keep README concise; the 0.2.0 release wording is finalized in
+  T-131. Examples show `Result`-based errors without hard-coded secrets.
