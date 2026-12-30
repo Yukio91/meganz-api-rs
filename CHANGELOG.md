@@ -3,6 +3,42 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.2.0 - 2026-12-30
+
+Consolidates the `0.1.1`-`0.1.5` changes for release while keeping all 0.1.0
+public method signatures valid, with compile-checked examples and refreshed
+README and `docs/USAGE.md` documentation.
+
+### Added
+
+- Additive `MegaClient::upload_reader` streams encrypted packs from a
+  non-seekable `tokio::io::AsyncRead + Unpin` source with a caller-declared
+  exact size, bounded buffering by `chunks_pack_size`, name-only attributes
+  and no upload-level retry after pack failures (D-016).
+- Additive `TransferProgress` (in `model` and re-exported at the crate root)
+  and `download_to_bytes_with_progress`, `download_to_writer_with_progress`
+  and `download_to_file_with_progress` report plaintext progress inline with
+  the D-016 snapshot and zero-byte rules; existing download methods keep their
+  signatures and behavior.
+- Additive `upload_bytes_with_progress`, `upload_file_with_progress` and
+  `upload_reader_with_progress` report plaintext pack progress inline through
+  `TransferProgress`, with retry resets, zero-byte and node-creation timing
+  per D-016; existing upload methods keep their signatures and behavior.
+
+### Changed
+
+- `MegaClient::upload_file` now streams seekable file contents through the
+  bounded-memory pack engine instead of reading the whole file into memory;
+  fingerprints use seeked samples, whole-upload retries reopen at byte 0 with
+  fresh keys under the same attributes, and length mismatches or I/O failures
+  never create a file node (D-016).
+- Declare the verified minimum supported Rust version as 1.88 instead of
+  1.80, matching fresh lockfile-free dependency resolution, and align README,
+  AGENTS.md and CI; add a lockfile-free downstream consumer job on 1.88 and
+  stable plus `--locked` MSRV checks (D-017). Regenerate `Cargo.lock` on
+  stable and migrate divided-slice loops to `as_chunks` for the MSRV-aware
+  clippy lint.
+
 ## 0.1.0 - 2026-12-29
 
 First minor release, consolidating all `0.0.1`-`0.0.20` work.

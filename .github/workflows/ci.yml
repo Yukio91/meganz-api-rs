@@ -31,14 +31,52 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --no-deps --all-features
+      - name: Examples
+        run: cargo check --examples --all-features
 
   msrv:
-    name: ubuntu-latest / 1.80
+    name: ubuntu-latest / 1.88.0
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.80.0
+      - uses: dtolnay/rust-toolchain@1.88.0
       - name: Check
-        run: cargo check --all-targets --all-features
+        run: cargo check --locked --all-targets --all-features
       - name: Test
-        run: cargo test --all-features
+        run: cargo test --locked --all-features
+
+  consumer:
+    name: ubuntu-latest / ${{ matrix.toolchain }} / lockfile-free consumer
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.88.0", stable]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - name: Check downstream consumer without lockfile
+        run: |
+          consumer_dir="$(mktemp -d)"
+          mkdir -p "$consumer_dir/src"
+          cat > "$consumer_dir/Cargo.toml" <<EOF
+          [package]
+          name = "lockfile-free-consumer"
+          version = "0.0.0"
+          edition = "2021"
+
+          [dependencies]
+          meganz-api-rs = { path = "$GITHUB_WORKSPACE" }
+          EOF
+          cat > "$consumer_dir/src/main.rs" <<'EOF'
+          use meganz_api_rs::{ClientOptions, MegaClient};
+
+          fn main() -> Result<(), meganz_api_rs::Error> {
+              let _client = MegaClient::new(ClientOptions::default())?;
+              Ok(())
+          }
+          EOF
+          test ! -e "$consumer_dir/Cargo.lock"
+          cargo check --manifest-path "$consumer_dir/Cargo.toml"

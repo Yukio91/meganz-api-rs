@@ -13,9 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M1-M5 are sliced below, but per the M0 handoff no M1 task may be
-> claimed until the operator confirms the roadmap. M0 (T-001, T-002) is done
-> as the bootstrap and archived.
+> **Gate:** M0-M6 are complete and archived (no task in flight).
 
 ## Board
 
@@ -46,6 +44,14 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | done | T-117, T-119 |
 | T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
+| T-124 | M6 | 0.2.0 streaming and progress API contract | done | - |
+| T-125 | M6 | Streaming upload from `AsyncRead` | done | T-124 |
+| T-126 | M6 | Bounded-memory `upload_file` with seekable retries | done | T-125 |
+| T-127 | M6 | Download progress reporting | done | T-126 |
+| T-128 | M6 | Upload progress reporting | done | T-127 |
+| T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
+| T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
+| T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
 
 ## M0 task details
 
@@ -76,3 +82,8 @@ T-117, T-118, T-119 and T-120 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
 
 T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
+
+## M6 - Streaming uploads, progress and 0.2.0
+
+T-124, T-125, T-126, T-127, T-128, T-129, T-130 and T-131 are completed and
+archived in `docs/TASKS-ARCHIVE.md`.

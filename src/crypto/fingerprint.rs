@@ -62,7 +62,7 @@ pub fn fingerprint_crcs_from_reader<R: Read + Seek>(
         // Small file: four contiguous CRC32s over equal quarters.
         let mut file = vec![0u8; length as usize];
         read_exact_at(reader, 0, &mut file)?;
-        for (i, out) in result.chunks_exact_mut(4).enumerate() {
+        for (i, out) in result.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let begin = i * file.len() / CRC_ARRAY_LENGTH;
             let end = (i + 1) * file.len() / CRC_ARRAY_LENGTH;
             let crc = crc32_seeded(&file[begin..end], DEFAULT_SEED);
@@ -75,7 +75,7 @@ pub fn fingerprint_crcs_from_reader<R: Read + Seek>(
     let blocks: u64 = MAX_FULL / (SAMPLE_BLOCK_SIZE as u64 * CRC_ARRAY_LENGTH as u64);
     let sample_count = CRC_ARRAY_LENGTH as u64 * blocks - 1;
     let mut block = [0u8; SAMPLE_BLOCK_SIZE];
-    for (i, out) in result.chunks_exact_mut(4).enumerate() {
+    for (i, out) in result.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let mut seed = DEFAULT_SEED;
         let mut last_crc = 0u32;
         for j in 0..blocks {

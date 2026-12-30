@@ -142,7 +142,7 @@ pub fn threshold(easiness: u32) -> u64 {
 
 fn build_buffer(token: &[u8; TOKEN_SIZE]) -> Vec<u8> {
     let mut buffer = vec![0u8; BUFFER_SIZE];
-    for chunk in buffer[4..].chunks_exact_mut(TOKEN_SIZE) {
+    for chunk in buffer[4..].as_chunks_mut::<TOKEN_SIZE>().0.iter_mut() {
         chunk.copy_from_slice(token);
     }
     buffer

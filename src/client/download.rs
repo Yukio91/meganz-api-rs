@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 use crate::crypto::file_cipher::{split_full_key, FileCipher, FileKeyParts};
 use crate::error::Error;
-use crate::model::{Node, NodeType, PublicLink};
+use crate::model::{Node, NodeType, PublicLink, TransferProgress};
 use crate::protocol::{ApiRequest, DownloadUrlResponse, GetDownloadUrlRequest};
 use crate::transport::DownloadStream;
 
@@ -163,13 +163,86 @@ impl MegaClient {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// To observe plaintext progress use
+    /// [`MegaClient::download_to_bytes_with_progress`].
     pub async fn download_to_bytes(
         &self,
         target: DownloadTarget<'_>,
         cancel: &CancellationToken,
     ) -> Result<Vec<u8>, Error> {
+        self.download_to_bytes_with_progress(target, |_| {}, cancel)
+            .await
+    }
+
+    /// Downloads the file identified by `target` into memory while reporting
+    /// plaintext transfer progress.
+    ///
+    /// Behaves like [`MegaClient::download_to_bytes`] and returns the same
+    /// data and errors. `total` is the size declared by the `g` response
+    /// (`s`) and `transferred` counts plaintext bytes written into the
+    /// in-memory buffer.
+    ///
+    /// Once target validation, `g` resolution and opening the response stream
+    /// have succeeded, one initial `0/total` snapshot is delivered
+    /// immediately before body transfer begins. Each later snapshot is
+    /// delivered inline after a successful plaintext write and only when
+    /// `transferred` changes, so later snapshots strictly increase and every
+    /// snapshot satisfies `0 <= transferred <= total`. A zero-byte file
+    /// delivers exactly one `0/0` snapshot.
+    ///
+    /// `transferred == total` means all plaintext bytes were written, not
+    /// that the MetaMac matched: the final snapshot can precede the MetaMac
+    /// check, and a failure afterwards returns an error without further
+    /// snapshots. Errors before body transfer (invalid target, missing
+    /// session, `g` resolution failure, invalid response, response open
+    /// failure) and cancellation return without invoking `progress`. No
+    /// snapshot is delivered after any error or cancellation. The observer
+    /// runs inline on the calling task without spawning and without any
+    /// client lock held; it sees only byte counts and must return promptly.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`MegaClient::download_to_bytes`].
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::client::{DownloadTarget, MegaClient};
+    /// use meganz_api_rs::model::PublicLink;
+    /// use meganz_api_rs::{ClientOptions, Error, TransferProgress};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client.login_anonymous(&cancel).await?;
+    /// let link = PublicLink::parse(
+    ///     "https://mega.nz/file/EXAMPLE1#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    /// )?;
+    /// let data = client
+    ///     .download_to_bytes_with_progress(
+    ///         DownloadTarget::FileLink(&link),
+    ///         |progress: TransferProgress| {
+    ///             let _ = (progress.transferred(), progress.total());
+    ///             if progress.is_complete() {
+    ///                 // All plaintext was written; verification may still fail.
+    ///             }
+    ///         },
+    ///         &cancel,
+    ///     )
+    ///     .await?;
+    /// let _ = data.len();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn download_to_bytes_with_progress(
+        &self,
+        target: DownloadTarget<'_>,
+        progress: impl FnMut(TransferProgress),
+        cancel: &CancellationToken,
+    ) -> Result<Vec<u8>, Error> {
         let mut output = Vec::new();
-        self.download_to_writer(target, &mut output, cancel).await?;
+        self.download_to_writer_with_progress(target, &mut output, progress, cancel)
+            .await?;
         Ok(output)
     }
 
@@ -188,14 +261,88 @@ impl MegaClient {
     /// Same validation, session, response, transport, cancellation and checksum
     /// errors as [`MegaClient::download_to_bytes`], plus [`Error::Io`] when
     /// `writer` fails.
+    ///
+    /// To observe plaintext progress use
+    /// [`MegaClient::download_to_writer_with_progress`].
     pub async fn download_to_writer<W: AsyncWrite + Unpin>(
         &self,
         target: DownloadTarget<'_>,
         writer: &mut W,
         cancel: &CancellationToken,
     ) -> Result<u64, Error> {
+        self.download_to_writer_with_progress(target, writer, |_| {}, cancel)
+            .await
+    }
+
+    /// Downloads the file identified by `target` into `writer` while
+    /// reporting plaintext transfer progress.
+    ///
+    /// Behaves like [`MegaClient::download_to_writer`] and returns the same
+    /// byte count and errors. `total` is the size declared by the `g`
+    /// response (`s`) and `transferred` counts plaintext bytes successfully
+    /// written to `writer`; encrypted bytes read from the response never
+    /// contribute. A write that fails reports no snapshot for that write,
+    /// even if the writer accepted some bytes before returning its error.
+    ///
+    /// Once target validation, `g` resolution and opening the response stream
+    /// have succeeded, one initial `0/total` snapshot is delivered
+    /// immediately before body transfer begins. Each later snapshot is
+    /// delivered inline after a successful plaintext `write_all` and only
+    /// when `transferred` changes, so later snapshots strictly increase and
+    /// every snapshot satisfies `0 <= transferred <= total`. A zero-byte file
+    /// delivers exactly one `0/0` snapshot.
+    ///
+    /// `transferred == total` means all plaintext bytes were written, not
+    /// that flushing or the MetaMac check succeeded: the final snapshot can
+    /// precede those steps, and a failure afterwards returns an error without
+    /// further snapshots. No snapshot is delivered after any error or
+    /// cancellation, and errors before body transfer (such as invalid target,
+    /// missing session, `g` or response open failure) invoke no observer. The
+    /// observer runs inline on the calling task without spawning and without
+    /// any client lock held; it sees only byte counts and must return
+    /// promptly.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`MegaClient::download_to_writer`].
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::client::{DownloadTarget, MegaClient};
+    /// use meganz_api_rs::model::PublicLink;
+    /// use meganz_api_rs::{ClientOptions, Error, TransferProgress};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client.login_anonymous(&cancel).await?;
+    /// let link = PublicLink::parse(
+    ///     "https://mega.nz/file/EXAMPLE1#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    /// )?;
+    /// let mut output = Vec::new();
+    /// let written = client
+    ///     .download_to_writer_with_progress(
+    ///         DownloadTarget::FileLink(&link),
+    ///         &mut output,
+    ///         |progress: TransferProgress| {
+    ///             let _ = progress.transferred();
+    ///         },
+    ///         &cancel,
+    ///     )
+    ///     .await?;
+    /// let _ = written;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn download_to_writer_with_progress<W: AsyncWrite + Unpin>(
+        &self,
+        target: DownloadTarget<'_>,
+        writer: &mut W,
+        progress: impl FnMut(TransferProgress),
+        cancel: &CancellationToken,
+    ) -> Result<u64, Error> {
         let (mut stream, mut cipher, size) = self.open_download(target, cancel).await?;
-        pump_download(&mut stream, &mut cipher, size, writer, cancel).await
+        pump_download(&mut stream, &mut cipher, size, writer, progress, cancel).await
     }
 
     /// Downloads the file identified by `target` to `destination`.
@@ -213,10 +360,88 @@ impl MegaClient {
     /// [`Error::InvalidInput`] when `destination` has no file name and
     /// [`Error::Io`] when creating, writing or renaming the temporary or
     /// destination file fails.
+    ///
+    /// To observe plaintext progress use
+    /// [`MegaClient::download_to_file_with_progress`].
     pub async fn download_to_file(
         &self,
         target: DownloadTarget<'_>,
         destination: impl AsRef<Path>,
+        cancel: &CancellationToken,
+    ) -> Result<u64, Error> {
+        self.download_to_file_with_progress(target, destination, |_| {}, cancel)
+            .await
+    }
+
+    /// Downloads the file identified by `target` to `destination` while
+    /// reporting plaintext transfer progress.
+    ///
+    /// Behaves like [`MegaClient::download_to_file`] with the same atomic
+    /// temporary-file replacement, cleanup and errors. `total` is the size
+    /// declared by the `g` response (`s`) and `transferred` counts plaintext
+    /// bytes successfully written to the temporary file; encrypted bytes read
+    /// from the response never contribute. A write that fails reports no
+    /// snapshot for that write, even if the file accepted some bytes before
+    /// returning its error.
+    ///
+    /// Once target and destination validation, `g` resolution, opening the
+    /// response stream and creating the temporary file have succeeded, one
+    /// initial `0/total` snapshot is delivered immediately before body
+    /// transfer begins. Each later snapshot is delivered inline after a
+    /// successful plaintext write and only when `transferred` changes, so
+    /// later snapshots strictly increase and every snapshot satisfies
+    /// `0 <= transferred <= total`. A zero-byte file delivers exactly one
+    /// `0/0` snapshot.
+    ///
+    /// `transferred == total` means all plaintext bytes were written to the
+    /// temporary file, not that flushing, the MetaMac check or the final
+    /// rename succeeded: the final snapshot can precede those steps, and a
+    /// failure afterwards removes the temporary file and returns an error
+    /// without further snapshots. No snapshot is delivered after any error or
+    /// cancellation, and errors before body transfer (such as invalid target
+    /// or destination, missing session, `g` resolution failure, response open
+    /// failure or temporary-file creation failure) invoke no observer. The
+    /// observer runs inline on the calling task without spawning and without
+    /// any client lock held; it sees only byte counts and must return
+    /// promptly.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`MegaClient::download_to_file`].
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::client::{DownloadTarget, MegaClient};
+    /// use meganz_api_rs::model::PublicLink;
+    /// use meganz_api_rs::{ClientOptions, Error, TransferProgress};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client.login_anonymous(&cancel).await?;
+    /// let link = PublicLink::parse(
+    ///     "https://mega.nz/file/EXAMPLE1#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    /// )?;
+    /// let destination = std::path::Path::new("download.bin");
+    /// let written = client
+    ///     .download_to_file_with_progress(
+    ///         DownloadTarget::FileLink(&link),
+    ///         destination,
+    ///         |progress: TransferProgress| {
+    ///             let _ = progress.total();
+    ///         },
+    ///         &cancel,
+    ///     )
+    ///     .await?;
+    /// let _ = written;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn download_to_file_with_progress(
+        &self,
+        target: DownloadTarget<'_>,
+        destination: impl AsRef<Path>,
+        progress: impl FnMut(TransferProgress),
         cancel: &CancellationToken,
     ) -> Result<u64, Error> {
         let destination = destination.as_ref();
@@ -235,7 +460,8 @@ impl MegaClient {
         }
         let (temp_path, mut file) = create_temp_file(&directory, &file_name).await?;
 
-        let pumped = pump_download(&mut stream, &mut cipher, size, &mut file, cancel).await;
+        let pumped =
+            pump_download(&mut stream, &mut cipher, size, &mut file, progress, cancel).await;
         drop(file);
 
         match pumped {
@@ -295,13 +521,23 @@ fn is_valid_download_url(url: &str) -> bool {
     }
 }
 
-async fn pump_download<W: AsyncWrite + Unpin>(
+async fn pump_download<W, P>(
     stream: &mut DownloadStream,
     cipher: &mut FileCipher,
     size: u64,
     writer: &mut W,
+    mut progress: P,
     cancel: &CancellationToken,
-) -> Result<u64, Error> {
+) -> Result<u64, Error>
+where
+    W: AsyncWrite + Unpin,
+    P: FnMut(TransferProgress),
+{
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    let mut last_reported = 0u64;
+    progress(TransferProgress::new(0, size));
     let mut received = 0u64;
     let mut written = 0u64;
     loop {
@@ -329,6 +565,7 @@ async fn pump_download<W: AsyncWrite + Unpin>(
             if !plain.is_empty() {
                 writer.write_all(&plain).await?;
                 written += plain.len() as u64;
+                report_progress(&mut progress, &mut last_reported, written, size);
             }
         }
     }
@@ -344,9 +581,22 @@ async fn pump_download<W: AsyncWrite + Unpin>(
     if !tail.is_empty() {
         writer.write_all(&tail).await?;
         written += tail.len() as u64;
+        report_progress(&mut progress, &mut last_reported, written, size);
     }
     writer.flush().await?;
     Ok(written)
+}
+
+fn report_progress(
+    progress: &mut impl FnMut(TransferProgress),
+    last_reported: &mut u64,
+    written: u64,
+    total: u64,
+) {
+    if written != *last_reported {
+        *last_reported = written;
+        progress(TransferProgress::new(written, total));
+    }
 }
 
 async fn create_temp_file(
@@ -400,6 +650,7 @@ mod tests {
     use std::net::SocketAddr;
     use std::pin::Pin;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::task::{Context, Poll};
     use std::time::Duration;
 
     use rand::RngCore;
@@ -1711,5 +1962,883 @@ mod tests {
             .expect_err("api error");
         assert_eq!(error.api_code(), Some(-9));
         assert_eq!(server.requests().await.len(), 1);
+    }
+
+    struct FailingWriter {
+        written: Vec<u8>,
+        calls: usize,
+        fail_on_call: usize,
+    }
+
+    impl FailingWriter {
+        fn new(fail_on_call: usize) -> Self {
+            Self {
+                written: Vec::new(),
+                calls: 0,
+                fail_on_call,
+            }
+        }
+    }
+
+    impl tokio::io::AsyncWrite for FailingWriter {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<std::io::Result<usize>> {
+            let this = self.get_mut();
+            this.calls += 1;
+            if this.calls == this.fail_on_call {
+                return Poll::Ready(Err(std::io::Error::other("synthetic writer failure")));
+            }
+            this.written.extend_from_slice(buf);
+            Poll::Ready(Ok(buf.len()))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    fn progress_pairs(snapshots: &[TransferProgress]) -> Vec<(u64, u64)> {
+        snapshots
+            .iter()
+            .map(|progress| (progress.transferred(), progress.total()))
+            .collect()
+    }
+
+    fn handshake_channels(
+        part_count: usize,
+    ) -> (Vec<oneshot::Sender<()>>, Vec<oneshot::Receiver<()>>) {
+        let mut senders = Vec::new();
+        let mut receivers = Vec::new();
+        for _ in 1..part_count {
+            let (sender, receiver) = oneshot::channel();
+            senders.push(sender);
+            receivers.push(receiver);
+        }
+        (senders, receivers)
+    }
+
+    fn handshake_body_responder(
+        total_len: usize,
+        parts: Vec<Vec<u8>>,
+        releases: Vec<oneshot::Receiver<()>>,
+    ) -> TestResponder {
+        Box::new(move |_request, mut stream| {
+            Box::pin(async move {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {total_len}\r\nConnection: close\r\n\r\n"
+                );
+                stream
+                    .write_all(head.as_bytes())
+                    .await
+                    .expect("write progress headers");
+                let mut releases = releases.into_iter();
+                for (index, part) in parts.into_iter().enumerate() {
+                    if index > 0 {
+                        if let Some(release) = releases.next() {
+                            let _ = release.await;
+                        }
+                    }
+                    stream
+                        .write_all(&part)
+                        .await
+                        .expect("write progress body part");
+                    stream.flush().await.expect("flush progress body part");
+                }
+                let _ = stream.shutdown().await;
+            })
+        })
+    }
+
+    #[tokio::test]
+    async fn download_to_writer_with_progress_reports_exact_sequence() {
+        let file_key = [0x21u8; 16];
+        let iv = [0x31u8; 8];
+        let plain = synthetic_plaintext(160);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        assert_eq!(encrypted.len(), 160);
+        let node = owned_file_node("PROG0001", 160, file_key, iv, meta_mac);
+        let parts: Vec<Vec<u8>> = encrypted.chunks(16).map(<[u8]>::to_vec).collect();
+        assert_eq!(parts.len(), 10);
+        let (release_senders, release_receivers) = handshake_channels(parts.len());
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-writer", 160),
+            handshake_body_responder(160, parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut output = Vec::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let written = client
+            .download_to_writer_with_progress(
+                DownloadTarget::Node(&node),
+                &mut output,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect("download writer with progress");
+        assert_eq!(written, 160);
+        assert_eq!(output, plain);
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![
+                (0, 160),
+                (16, 160),
+                (32, 160),
+                (48, 160),
+                (64, 160),
+                (80, 160),
+                (96, 160),
+                (112, 160),
+                (128, 160),
+                (144, 160),
+                (160, 160),
+            ]
+        );
+        assert!(snapshots
+            .last()
+            .is_some_and(|progress| progress.is_complete()));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].path, "/dl/progress-writer");
+    }
+
+    #[tokio::test]
+    async fn download_to_bytes_with_progress_total_comes_from_g_for_large_file() {
+        let file_key = [0x22u8; 16];
+        let iv = [0x32u8; 8];
+        let plain = synthetic_plaintext(200_000);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        let node = owned_file_node("LARGE001", 12_345, file_key, iv, meta_mac);
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-large", 200_000),
+            bytes_responder(encrypted),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut snapshots = Vec::new();
+        let data = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&node),
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("download large file with progress");
+        assert_eq!(data, plain);
+        assert!(snapshots.len() >= 5);
+        assert_eq!(progress_pairs(&snapshots[..1]), vec![(0, 200_000)]);
+        assert_eq!(
+            progress_pairs(&snapshots[snapshots.len() - 1..]),
+            vec![(200_000, 200_000)]
+        );
+        assert!(snapshots
+            .last()
+            .is_some_and(|progress| progress.is_complete()));
+        for snapshot in &snapshots {
+            assert_eq!(snapshot.total(), 200_000);
+            assert!(snapshot.transferred() <= snapshot.total());
+        }
+        for window in snapshots.windows(2) {
+            assert!(
+                window[0].transferred() < window[1].transferred(),
+                "progress must strictly increase without duplicates: {:?}",
+                progress_pairs(&snapshots)
+            );
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].path, "/dl/progress-large");
+    }
+
+    #[tokio::test]
+    async fn download_to_file_with_progress_reports_exact_sequence_and_replaces_destination() {
+        let file_key = [0x23u8; 16];
+        let iv = [0x33u8; 8];
+        let plain = synthetic_plaintext(64);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        assert_eq!(encrypted.len(), 64);
+        let node = owned_file_node("PROGFILE", 64, file_key, iv, meta_mac);
+        let parts: Vec<Vec<u8>> = encrypted.chunks(16).map(<[u8]>::to_vec).collect();
+        let (release_senders, release_receivers) = handshake_channels(parts.len());
+        let dir = temp_directory().await;
+        let destination = dir.join("progress.bin");
+        tokio::fs::write(&destination, b"old progress destination")
+            .await
+            .expect("seed destination");
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-file", 64),
+            handshake_body_responder(64, parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let written = client
+            .download_to_file_with_progress(
+                DownloadTarget::Node(&node),
+                &destination,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect("download file with progress");
+        assert_eq!(written, 64);
+        assert_eq!(
+            tokio::fs::read(&destination)
+                .await
+                .expect("read destination"),
+            plain
+        );
+        assert_eq!(
+            directory_entries(&dir).await,
+            vec!["progress.bin".to_owned()]
+        );
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 64), (16, 64), (32, 64), (48, 64), (64, 64)]
+        );
+        assert_eq!(server.requests().await.len(), 2);
+        tokio::fs::remove_dir_all(&dir)
+            .await
+            .expect("remove temp dir");
+    }
+
+    #[tokio::test]
+    async fn download_with_progress_zero_byte_file_emits_single_zero_snapshot() {
+        let file_key = [0x24u8; 16];
+        let iv = [0x34u8; 8];
+        let node = owned_file_node("ZEROPROG", 0, file_key, iv, [0u8; 8]);
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-zero", 0),
+            bytes_responder(Vec::new()),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut snapshots = Vec::new();
+        let data = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&node),
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect("download empty file with progress");
+        assert!(data.is_empty());
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 0)]);
+        assert!(snapshots[0].is_complete());
+        assert_eq!(server.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_progress_checksum_mismatch_emits_written_total_then_errors() {
+        let file_key = [0x25u8; 16];
+        let iv = [0x35u8; 8];
+        let plain = synthetic_plaintext(160);
+        let (mut encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        encrypted[21] ^= 0x01;
+        let node = owned_file_node("BADMAC01", 160, file_key, iv, meta_mac);
+        let parts: Vec<Vec<u8>> = encrypted.chunks(16).map(<[u8]>::to_vec).collect();
+        let (release_senders, release_receivers) = handshake_channels(parts.len());
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-badmac", 160),
+            handshake_body_responder(160, parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let error = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&node),
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect_err("checksum mismatch");
+        assert!(
+            matches!(error, Error::ChecksumMismatch),
+            "unexpected error: {error:?}"
+        );
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![
+                (0, 160),
+                (16, 160),
+                (32, 160),
+                (48, 160),
+                (64, 160),
+                (80, 160),
+                (96, 160),
+                (112, 160),
+                (128, 160),
+                (144, 160),
+                (160, 160),
+            ]
+        );
+        assert_eq!(server.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_progress_checksum_mismatch_does_not_report_unwritten_tail() {
+        let file_key = [0x26u8; 16];
+        let iv = [0x36u8; 8];
+        let plain = synthetic_plaintext(10);
+        let (encrypted, mut meta_mac) = encrypt_payload(&plain, file_key, iv);
+        meta_mac[0] ^= 0xff;
+        let node = owned_file_node("BADTAIL1", 10, file_key, iv, meta_mac);
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-badmac-tail", 10),
+            bytes_responder(encrypted),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut output = Vec::new();
+        let mut snapshots = Vec::new();
+        let error = client
+            .download_to_writer_with_progress(
+                DownloadTarget::Node(&node),
+                &mut output,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await
+            .expect_err("checksum mismatch before tail");
+        assert!(
+            matches!(error, Error::ChecksumMismatch),
+            "unexpected error: {error:?}"
+        );
+        assert!(output.is_empty());
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 10)]);
+        assert_eq!(server.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_progress_size_mismatch_errors_without_further_snapshots() {
+        let file_key = [0x27u8; 16];
+        let iv = [0x37u8; 8];
+        let plain = synthetic_plaintext(160);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+
+        let node = owned_file_node("SHORT001", 160, file_key, iv, meta_mac);
+        let short_parts = vec![encrypted[..16].to_vec(), encrypted[16..32].to_vec()];
+        let (release_senders, release_receivers) = handshake_channels(short_parts.len());
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-short", 160),
+            handshake_body_responder(32, short_parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let error = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&node),
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect_err("short body");
+        assert!(
+            matches!(&error, Error::UnexpectedResponse(detail) if detail == "download size mismatch"),
+            "unexpected error: {error:?}"
+        );
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 160), (16, 160), (32, 160)]
+        );
+        assert_eq!(server.requests().await.len(), 2);
+
+        let long_node = owned_file_node("LONGPROG", 32, file_key, iv, meta_mac);
+        let long_parts = vec![
+            encrypted[..16].to_vec(),
+            encrypted[16..32].to_vec(),
+            encrypted[32..48].to_vec(),
+        ];
+        let (release_senders, release_receivers) = handshake_channels(long_parts.len());
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-long", 32),
+            handshake_body_responder(48, long_parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let mut output = Vec::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let error = client
+            .download_to_writer_with_progress(
+                DownloadTarget::Node(&long_node),
+                &mut output,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect_err("long body");
+        assert!(
+            matches!(&error, Error::UnexpectedResponse(detail) if detail == "download size mismatch"),
+            "unexpected error: {error:?}"
+        );
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 32), (16, 32), (32, 32)]
+        );
+        assert!(snapshots
+            .last()
+            .is_some_and(|progress| progress.is_complete()));
+        assert_eq!(server.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_progress_writer_error_reports_only_successful_writes() {
+        let file_key = [0x28u8; 16];
+        let iv = [0x38u8; 8];
+        let plain = synthetic_plaintext(64);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        let node = owned_file_node("WRITERR1", 64, file_key, iv, meta_mac);
+        let parts = vec![encrypted[..16].to_vec(), encrypted[16..32].to_vec()];
+        let (release_senders, release_receivers) = handshake_channels(parts.len());
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-write-error", 64),
+            handshake_body_responder(64, parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut writer = FailingWriter::new(2);
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let error = client
+            .download_to_writer_with_progress(
+                DownloadTarget::Node(&node),
+                &mut writer,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect_err("writer failure");
+        assert!(matches!(error, Error::Io(_)), "unexpected error: {error:?}");
+        assert_eq!(writer.calls, 2);
+        assert_eq!(writer.written, plain[..16]);
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 64), (16, 64)]);
+        assert_eq!(server.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_to_file_with_progress_failure_cleans_temp_and_stops_callbacks() {
+        let file_key = [0x29u8; 16];
+        let iv = [0x39u8; 8];
+        let plain = synthetic_plaintext(64);
+        let (mut encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        encrypted[3] ^= 0x01;
+        let node = owned_file_node("FILEBAD1", 64, file_key, iv, meta_mac);
+        let parts: Vec<Vec<u8>> = encrypted.chunks(16).map(<[u8]>::to_vec).collect();
+        let (release_senders, release_receivers) = handshake_channels(parts.len());
+        let dir = temp_directory().await;
+        let destination = dir.join("progress-fail.bin");
+        tokio::fs::write(&destination, b"keep progress destination")
+            .await
+            .expect("seed destination");
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-file-fail", 64),
+            handshake_body_responder(64, parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let error = client
+            .download_to_file_with_progress(
+                DownloadTarget::Node(&node),
+                &destination,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect_err("checksum mismatch");
+        assert!(
+            matches!(error, Error::ChecksumMismatch),
+            "unexpected error: {error:?}"
+        );
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 64), (16, 64), (32, 64), (48, 64), (64, 64)]
+        );
+        assert_eq!(
+            tokio::fs::read(&destination)
+                .await
+                .expect("read destination"),
+            b"keep progress destination"
+        );
+        assert_eq!(
+            directory_entries(&dir).await,
+            vec!["progress-fail.bin".to_owned()]
+        );
+        assert_eq!(server.requests().await.len(), 2);
+        tokio::fs::remove_dir_all(&dir)
+            .await
+            .expect("remove temp dir");
+    }
+
+    #[tokio::test]
+    async fn download_progress_cancellation_mid_download_stops_callbacks_and_cleans_up() {
+        let file_key = [0x2au8; 16];
+        let iv = [0x3au8; 8];
+        let plain = synthetic_plaintext(160);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        let node = owned_file_node("CANCELPR", 160, file_key, iv, meta_mac);
+        let dir = temp_directory().await;
+        let destination = dir.join("cancel-progress.bin");
+        tokio::fs::write(&destination, b"keep progress cancel destination")
+            .await
+            .expect("seed destination");
+
+        let (sent_tx, _sent_rx) = oneshot::channel();
+        let (release_tx, release_rx) = oneshot::channel::<()>();
+        let total_len = encrypted.len();
+        let first_part = encrypted[..16].to_vec();
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-cancel", 160),
+            partial_body_responder(total_len, first_part, sent_tx, release_rx),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let callback_cancel = cancel.clone();
+        let mut snapshots = Vec::new();
+        let result = timeout(
+            Duration::from_secs(5),
+            client.download_to_file_with_progress(
+                DownloadTarget::Node(&node),
+                &destination,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() == 16 {
+                        callback_cancel.cancel();
+                    }
+                },
+                &cancel,
+            ),
+        )
+        .await
+        .expect("progress download bounded");
+        let error = result.expect_err("cancelled download with progress");
+        assert!(
+            matches!(error, Error::Cancelled),
+            "unexpected error: {error:?}"
+        );
+        assert_eq!(progress_pairs(&snapshots), vec![(0, 160), (16, 160)]);
+
+        let _ = release_tx.send(());
+        let requests = timeout(Duration::from_secs(5), server.requests())
+            .await
+            .expect("server bounded");
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            tokio::fs::read(&destination)
+                .await
+                .expect("read destination"),
+            b"keep progress cancel destination"
+        );
+        assert_eq!(
+            directory_entries(&dir).await,
+            vec!["cancel-progress.bin".to_owned()]
+        );
+        tokio::fs::remove_dir_all(&dir)
+            .await
+            .expect("remove temp dir");
+    }
+
+    #[tokio::test]
+    async fn download_progress_not_invoked_before_transfer_errors() {
+        let file_key = [0x2bu8; 16];
+        let iv = [0x3bu8; 8];
+        let meta_mac = [0x3cu8; 8];
+        let valid_node = owned_file_node("VALIDP01", 10, file_key, iv, meta_mac);
+        let cancel = CancellationToken::new();
+
+        let server = MockServer::start(Vec::new()).await;
+        let client = server.client();
+        let mut snapshots = Vec::new();
+        let result = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&valid_node),
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await;
+        assert!(matches!(result, Err(Error::NotLoggedIn)));
+        assert!(snapshots.is_empty());
+        assert!(server.requests().await.is_empty());
+
+        let server = MockServer::start(Vec::new()).await;
+        let client = restored_client(&server);
+        let directory = node_with(
+            NodeType::Directory,
+            Some(NodeKeys::new(
+                [0x2du8; 16],
+                vec![0x2du8; 16],
+                None,
+                None,
+                None,
+            )),
+        );
+        let mut output = Vec::new();
+        let mut snapshots = Vec::new();
+        let result = client
+            .download_to_writer_with_progress(
+                DownloadTarget::Node(&directory),
+                &mut output,
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await;
+        assert!(matches!(result, Err(Error::InvalidInput(_))));
+        assert!(snapshots.is_empty());
+        assert!(server.requests().await.is_empty());
+
+        let server = MockServer::start(Vec::new()).await;
+        let client = restored_client(&server);
+        let mut snapshots = Vec::new();
+        let result = client
+            .download_to_file_with_progress(
+                DownloadTarget::Node(&valid_node),
+                Path::new(""),
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await;
+        assert!(matches!(result, Err(Error::InvalidInput(_))));
+        assert!(snapshots.is_empty());
+        assert!(server.requests().await.is_empty());
+
+        let server = MockServer::start(vec![json_responder("[-9]")]).await;
+        let client = restored_client(&server);
+        let mut snapshots = Vec::new();
+        let result = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&valid_node),
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await;
+        assert!(
+            matches!(&result, Err(Error::Api { code: -9, .. })),
+            "unexpected result: {result:?}"
+        );
+        assert!(snapshots.is_empty());
+        assert_eq!(server.requests().await.len(), 1);
+
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-missing", 10),
+            status_responder("404 Not Found", b"BODY_MARKER"),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let mut snapshots = Vec::new();
+        let result = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&valid_node),
+                |progress| snapshots.push(progress),
+                &cancel,
+            )
+            .await;
+        assert!(matches!(
+            &result,
+            Err(Error::Transport {
+                kind: TransportErrorKind::HttpStatus(404),
+                ..
+            })
+        ));
+        assert!(snapshots.is_empty());
+        assert_eq!(server.requests().await.len(), 2);
+
+        let server = MockServer::start(Vec::new()).await;
+        let client = restored_client(&server);
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let mut snapshots = Vec::new();
+        let result = client
+            .download_to_bytes_with_progress(
+                DownloadTarget::Node(&valid_node),
+                |progress| snapshots.push(progress),
+                &cancelled,
+            )
+            .await;
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(snapshots.is_empty());
+        assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn download_progress_counts_cipher_tail_once_without_duplicate_updates() {
+        let file_key = [0x2eu8; 16];
+        let iv = [0x3eu8; 8];
+        let plain = synthetic_plaintext(20);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        assert_eq!(encrypted.len(), 20);
+        let node = owned_file_node("TAILPROG", 20, file_key, iv, meta_mac);
+        let parts = vec![encrypted[..16].to_vec(), encrypted[16..20].to_vec()];
+        let (release_senders, release_receivers) = handshake_channels(parts.len());
+        let server = MockServer::start(vec![
+            g_responder("/dl/progress-tail", 20),
+            handshake_body_responder(20, parts, release_receivers),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let cancel = CancellationToken::new();
+        let mut output = Vec::new();
+        let mut snapshots = Vec::new();
+        let mut release_senders = release_senders.into_iter();
+        let written = client
+            .download_to_writer_with_progress(
+                DownloadTarget::Node(&node),
+                &mut output,
+                |progress| {
+                    snapshots.push(progress);
+                    if progress.transferred() > 0 {
+                        if let Some(sender) = release_senders.next() {
+                            let _ = sender.send(());
+                        }
+                    }
+                },
+                &cancel,
+            )
+            .await
+            .expect("download odd-sized file with progress");
+        assert_eq!(written, 20);
+        assert_eq!(output, plain);
+        assert_eq!(
+            progress_pairs(&snapshots),
+            vec![(0, 20), (16, 20), (20, 20)]
+        );
+        assert_eq!(server.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn legacy_download_methods_keep_their_signatures_and_behavior() {
+        let file_key = [0x2fu8; 16];
+        let iv = [0x3fu8; 8];
+        let plain = synthetic_plaintext(96);
+        let (encrypted, meta_mac) = encrypt_payload(&plain, file_key, iv);
+        let node = owned_file_node("LEGACY01", plain.len() as i64, file_key, iv, meta_mac);
+        let cancel = CancellationToken::new();
+
+        let server = MockServer::start(vec![
+            g_responder("/dl/legacy-bytes", encrypted.len() as i64),
+            bytes_responder(encrypted.clone()),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let data = client
+            .download_to_bytes(DownloadTarget::Node(&node), &cancel)
+            .await
+            .expect("legacy bytes download");
+        assert_eq!(data, plain);
+        assert_eq!(server.requests().await.len(), 2);
+
+        let server = MockServer::start(vec![
+            g_responder("/dl/legacy-writer", encrypted.len() as i64),
+            bytes_responder(encrypted.clone()),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let mut output = Vec::new();
+        let written = client
+            .download_to_writer(DownloadTarget::Node(&node), &mut output, &cancel)
+            .await
+            .expect("legacy writer download");
+        assert_eq!(written, plain.len() as u64);
+        assert_eq!(output, plain);
+        assert_eq!(server.requests().await.len(), 2);
+
+        let dir = temp_directory().await;
+        let destination = dir.join("legacy.bin");
+        let server = MockServer::start(vec![
+            g_responder("/dl/legacy-file", encrypted.len() as i64),
+            bytes_responder(encrypted),
+        ])
+        .await;
+        let client = restored_client(&server);
+        let written = client
+            .download_to_file(DownloadTarget::Node(&node), &destination, &cancel)
+            .await
+            .expect("legacy file download");
+        assert_eq!(written, plain.len() as u64);
+        assert_eq!(
+            tokio::fs::read(&destination)
+                .await
+                .expect("read legacy destination"),
+            plain
+        );
+        assert_eq!(directory_entries(&dir).await, vec!["legacy.bin".to_owned()]);
+        assert_eq!(server.requests().await.len(), 2);
+        tokio::fs::remove_dir_all(&dir)
+            .await
+            .expect("remove temp dir");
     }
 }

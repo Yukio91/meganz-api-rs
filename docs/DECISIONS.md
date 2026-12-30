@@ -20,6 +20,10 @@ wire format or workflow rule.
 | D-011 | Repository git identity and GitHub account | accepted |
 | D-012 | Crate and repository name | accepted |
 | D-013 | Public facade contract and finalized API names | accepted |
+| D-014 | Release metadata for 0.1.0 | accepted |
+| D-015 | Offline-only test policy | accepted |
+| D-016 | 0.2.0 streaming uploads and transfer progress | accepted |
+| D-017 | Honest MSRV and lockfile-free consumer checks | accepted |
 
 ## D-001 - Standalone crate identity and layout
 
@@ -161,7 +165,8 @@ wire format or workflow rule.
   browser/SSO/web-session handling, resumable uploads, and uploads from
   non-seekable streams (file path and in-memory bytes entry points only).
 - **Consequences:** Requests for these become new decision records and tasks
-  after 0.1.0.
+  after 0.1.0. D-016 lifts the non-seekable stream and progress-callback
+  restrictions for 0.2.0; resumable uploads remain out of scope.
 
 ## D-011 - Repository git identity and GitHub account
 
@@ -262,7 +267,9 @@ wire format or workflow rule.
   without semver impact; the root exports and method names above are the
   stable 0.1.0 facade contract. `cargo doc` with warnings denied and
   `#![warn(missing_docs)]` keep the public surface documented, and
-  `#![forbid(unsafe_code)]` enforces the unsafe-code ban crate-wide.
+  `#![forbid(unsafe_code)]` enforces the unsafe-code ban crate-wide. D-016
+  adds `upload_reader`, the `*_with_progress` variants and the root
+  `TransferProgress` export for 0.2.0 without changing any signature above.
 
 ## D-014 - Release metadata for 0.1.0
 
@@ -291,3 +298,115 @@ wire format or workflow rule.
 - **Consequences:** CI requires no secrets and can run on every push and pull
   request. Any manual live validation is an owner-run activity outside the
   automated test suite.
+
+## D-016 - 0.2.0 streaming uploads and transfer progress
+
+- **Status:** accepted (2026-12-30)
+- **Context:** 0.1.0 `upload_file` reads the whole file into memory and every
+  upload retry restarts a buffered plaintext source; non-seekable inputs and
+  progress reporting were excluded by D-010 and D-013. The 0.2.0 scope keeps
+  every 0.1.0 method signature valid while adding bounded-memory streaming
+  and additive progress variants.
+- **Decision:** Keep `upload_bytes`, `upload_file`, `download_to_bytes`,
+  `download_to_writer` and `download_to_file` signatures unchanged and add
+  the following public contract.
+  - **Reader upload.**
+    `upload_reader<R: AsyncRead + Unpin>(&self, name: &str, reader: &mut R,
+    size: u64, parent: &Node, cancel: &CancellationToken) -> Result<Node,
+    Error>` (`tokio::io::AsyncRead`) validates the name, parent and session
+    and checks cancellation before any read or request. `size` is the exact
+    plaintext length. Attributes carry the name only: no
+    `c` fingerprint and no modification date are derived from a non-seekable
+    source. A source that ends before `size` bytes or yields any byte beyond
+    `size` returns `Error::Upload` with a static message; reader I/O failures
+    return `Error::Io`. A non-seekable source is never rewound: `u` and `p`
+    use the normal API transport policy, but any retryable pack response
+    (`-3`, `-4`, `-5`) or pack transport failure returns that error
+    immediately with no upload-level retry. Before `p` is sent, any source,
+    cipher, pack or cancellation failure returns without sending `p`, so no
+    file node is created.
+  - **Bounded memory.** `upload_reader` and `upload_file` hold at most one
+    encrypted pack, one plaintext read chunk and cipher scratch space. Pack
+    boundaries follow `ClientOptions::chunks_pack_size` as today; a positive
+    default/configured pack size therefore bounds memory independently of
+    file size. `chunks_pack_size = -1` explicitly requests one pack for the
+    whole file and opts out of the bounded-memory guarantee.
+  - **File upload.** `upload_file` keeps its signature, node name,
+    modification date and `c` fingerprint semantics, but reads the file in
+    bounded chunks through the streaming engine instead of buffering it;
+    fingerprint sampling uses seeked reads. Whole-upload retries reopen or
+    seek the file to byte 0 and repeat under the same attributes with fresh
+    file key/IV, bounded by `max_attempts` and backoff as before. A file
+    shorter or longer than its metadata size returns `Error::Upload` without
+    sending `p`; metadata, open and read failures return `Error::Io`.
+    `upload_bytes` remains the in-memory entry point with its existing
+    retry/reopen behavior.
+  - **Progress type.** `TransferProgress` lives in `model` and is re-exported
+    at the crate root. It is `#[derive(Debug, Clone, Copy, PartialEq, Eq)]`
+    with private fields and public `const fn transferred(&self) -> u64`,
+    `total(&self) -> u64` and `is_complete(&self) -> bool` accessors; it
+    carries only byte counts.
+  - **Progress methods.** Additive variants place a synchronous observer
+    immediately before `cancel`:
+    `download_to_bytes_with_progress(target, progress, cancel)`,
+    `download_to_writer_with_progress(target, writer, progress, cancel)`,
+    `download_to_file_with_progress(target, destination, progress, cancel)`,
+    `upload_bytes_with_progress(name, bytes, parent, modification_date,
+    progress, cancel)`, `upload_file_with_progress(path, parent, progress,
+    cancel)` and `upload_reader_with_progress(name, reader, size, parent,
+    progress, cancel)`, where `progress: impl FnMut(TransferProgress)`.
+    The observer runs inline, is never spawned, and must return promptly;
+    existing methods delegate with a no-op observer.
+  - **Progress semantics.** `transferred` counts plaintext bytes and `total`
+    is the declared size for uploads or the `s` value from `g` for
+    downloads, with `0 <= transferred <= total`. Each attempt delivers an
+    initial `0/total` snapshot after validation and, for downloads, after `g`
+    resolution, before data transfer begins; updates are delivered only when
+    the value changes: after each successful plaintext write for downloads
+    and after each accepted upload pack for uploads. Updates are
+    non-decreasing within one attempt. `transferred == total` means all
+    plaintext bytes were written or all packs accepted, not that verification
+    or node creation succeeded: the last snapshot can precede the upload `p`
+    request or the download MetaMac check, and failure afterwards emits no
+    further snapshot. A zero-byte transfer delivers exactly one `0/0`
+    snapshot. Whole-upload retries start the next attempt with a fresh
+    `0/total` snapshot, so values may decrease between attempts; within an
+    attempt the final `total/total` snapshot is delivered at most once. After
+    `Error::Cancelled` or any error returns, no further snapshot is
+    delivered. Progress callbacks never include names, keys, URLs or
+    plaintext, and no client lock is held while invoking the observer.
+- **Consequences:** D-010 and D-013 are amended only for the additive 0.2.0
+  upload and progress APIs; resumable uploads, contact sharing and other
+  0.1.0 exclusions remain out of scope. No new dependency is required.
+  T-125..T-128 implement this contract; wire formats and crypto layouts are
+  unchanged.
+
+## D-017 - Honest MSRV and lockfile-free consumer checks
+
+- **Status:** accepted (2026-12-30)
+- **Context:** T-123 restored a Rust 1.80-compatible `Cargo.lock` and CI
+  checked the locked crate on 1.80.0, but a committed lockfile does not
+  constrain downstream consumers. A fresh external crate with no lockfile
+  resolves the current dependency graph from crates.io, where `url`/`idna`
+  select `icu_provider 2.4.0` and `icu_* 2.4.0`; those crates use edition 2024
+  and declare `rust-version = 1.88`. The 2026-12-30 probe fails on Rust 1.80
+  at manifest parsing (`feature edition2024 is required`) and the resolved
+  graph requires Rust up to 1.88, so the 1.80 claim was wrong for real
+  consumers.
+- **Decision:** Declare the verified fresh-resolution minimum as
+  `rust-version = "1.88"` in `Cargo.toml` and keep all active MSRV text in
+  README, AGENTS.md, rustdoc and CI in agreement with it. Regenerate
+  `Cargo.lock` on stable and keep the MSRV CI job on 1.88.0 using `--locked`.
+  Add a CI lockfile-free downstream consumer job that creates a temporary
+  crate depending on `meganz-api-rs` by path with no lockfile and runs
+  `cargo check` on 1.88.0 and stable. Do not upper-pin transitive dependencies
+  to preserve an older MSRV; raise `rust-version` honestly when the dependency
+  graph's minimum increases.
+- **Consequences:** Consumers must use Rust 1.88 or newer unless they pin
+  older compatible dependency versions in their own lockfile. A locked
+  checkout on 1.80 now fails early while Cargo parses `icu_provider 2.4.0`
+  (edition 2024 required), and the root manifest declares
+  `rust-version = "1.88"`. CI proves both the locked crate and a fresh
+  lockfile-free consumer on the declared MSRV. Dependency updates that raise
+  the transitive minimum require raising `rust-version` and the active MSRV
+  text together.

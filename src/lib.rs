@@ -12,16 +12,21 @@
 //! transport and streaming loops.
 //!
 //! Public domain types such as [`Node`], [`AccountInfo`], [`PublicLink`],
-//! [`DownloadTarget`] and [`FileAttributeType`] are re-exported at the crate
-//! root. The [`client`], [`model`], [`error`], [`options`] and [`util`]
-//! modules are public; the crypto, protocol and transport layers are private
-//! implementation details.
+//! [`DownloadTarget`], [`TransferProgress`] and [`FileAttributeType`] are
+//! re-exported at the crate root. The [`client`], [`model`], [`error`],
+//! [`options`] and [`util`] modules are public; the crypto, protocol and
+//! transport layers are private implementation details.
 //!
 //! The crate covers prelogin v1/v2 authentication with optional MFA one-time
 //! codes, anonymous sessions, account and session queries, node management,
-//! public link export and resolution, chunked uploads, streaming and atomic
-//! downloads, and file attribute downloads. See the repository README and
-//! `docs/USAGE.md` for the feature overview, usage guide and security notes.
+//! public link export and resolution, bounded-memory file uploads and
+//! non-seekable `AsyncRead` streaming uploads, streaming and atomic downloads,
+//! inline plaintext [`TransferProgress`] reporting on additive `_with_progress`
+//! transfer methods, and file attribute downloads (D-016). See the repository
+//! README and `docs/USAGE.md` for the feature overview, usage guide and
+//! security notes.
+//!
+//! The crate requires Rust 1.88 or newer (D-017).
 //!
 //! # Example
 //!
@@ -64,7 +69,7 @@ pub use client::{DownloadTarget, MegaClient, PublicNode};
 pub use error::{api_code, api_code_name, Error, TransportErrorKind};
 pub use model::{
     AccountInfo, AuthInfos, FileAttribute, FileAttributeType, LogonSessionToken, Node, NodeType,
-    PublicLink, PublicLinkKind, SessionInfo, SessionStatus, StorageMetrics,
+    PublicLink, PublicLinkKind, SessionInfo, SessionStatus, StorageMetrics, TransferProgress,
 };
 pub use options::ClientOptions;
 

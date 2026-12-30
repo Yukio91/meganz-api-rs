@@ -1,9 +1,10 @@
 # Usage guide
 
-This guide shows how to use `meganz-api-rs` for authentication, tree
+This guide covers `meganz-api-rs` 0.2.0 and requires Rust 1.88 or newer
+(D-017). It shows how to use `meganz-api-rs` for authentication, tree
 management, transfers, public links and error handling. For a quick overview
 see [`README.md`](../README.md); the finalized public contract is recorded in
-[`DECISIONS.md`](DECISIONS.md) (D-002, D-005, D-007, D-013).
+[`DECISIONS.md`](DECISIONS.md) (D-002, D-005, D-007, D-013, D-016, D-017).
 
 All examples below are compile-checked as `no_run`: they type-check against
 the public API but are not executed, so they never touch the network or the
@@ -29,7 +30,7 @@ Important `ClientOptions` fields and defaults:
 | `retry_delay_ms` / `retry_factor` / `max_retry_delay_ms` | `100` / `1.5` / `None` | Exponential retry backoff |
 | `max_hashcash_attempts` | `3` | Hashcash challenges solved per request |
 | `request_timeout_ms` / `connect_timeout_ms` | `30000` / `10000` | Request and connection timeouts |
-| `chunks_pack_size` | `1048576` | Upload bytes packed per chunk pack; `-1` packs all chunks |
+| `chunks_pack_size` | `1048576` | Upload bytes packed per chunk pack; `-1` packs the whole upload and opts out of bounded-memory streaming |
 | `user_agent` | `None` | Optional User-Agent header |
 
 ```rust,no_run
@@ -201,17 +202,87 @@ after plaintext may already have been written. For all-or-nothing output use
 sibling file, verifies the MetaMac, and atomically renames it over
 `destination`. On failure the destination is left untouched.
 
+Additive `download_to_bytes_with_progress(target, progress, cancel)`,
+`download_to_writer_with_progress(target, writer, progress, cancel)` and
+`download_to_file_with_progress(target, destination, progress, cancel)` behave
+the same and invoke `progress: impl FnMut(TransferProgress)` inline as
+plaintext is written (D-016). The legacy download methods keep their
+signatures and pass a no-op observer.
+
 Uploads:
 
 - `upload_bytes(name, bytes, parent, modification_date, cancel)` uploads
   in-memory bytes as a new file node; `Some(seconds)` stores a fingerprint
-  with that Unix modification date, `None` stores only the name.
-- `upload_file(path, parent, cancel)` reads the file into memory and derives
-  the node name and modification date from the path. Non-seekable stream
-  uploads are out of scope.
+  with that Unix modification date, `None` stores only the name. Retryable
+  pack failures restart the whole upload from byte 0 with fresh key material
+  under the same attributes, bounded by the client retry options.
+- `upload_file(path, parent, cancel)` uploads the file at `path` using the
+  final UTF-8 path component as the node name and the file's modification
+  time for the fingerprint. It no longer reads the whole file into memory:
+  plaintext is streamed through bounded buffers (at most one encrypted pack,
+  one plaintext read chunk and cipher scratch), and the fingerprint is
+  computed from seeked samples without retaining file bytes. Whole-upload
+  retries reopen the file at byte 0 with fresh key/IV and the same
+  attributes. Metadata/open/read failures return `Error::Io`; a file shorter
+  or longer than its metadata size returns `Error::Upload` without sending the
+  node-creating `p` request; cancellation returns `Error::Cancelled`.
+- `upload_reader(name, reader, size, parent, cancel)` streams exactly `size`
+  plaintext bytes from any `tokio::io::AsyncRead + Unpin` source with
+  name-only attributes (no fingerprint and no modification date). It never
+  rewinds a non-seekable source: `u` and `p` follow the normal API transport
+  policy, but retryable pack codes `-3`, `-4`, `-5` or a pack transport
+  failure return immediately without an upload-level retry. A source shorter
+  or longer than `size` returns `Error::Upload`, reader I/O failures return
+  `Error::Io`, and a declared size above `i64::MAX` is rejected before
+  reading. Any validation, read, cipher, pack or cancellation failure before
+  `p` is sent returns without sending `p`, so no file node is created.
+- `upload_bytes_with_progress(name, bytes, parent, modification_date, progress,
+  cancel)`, `upload_file_with_progress(path, parent, progress, cancel)` and
+  `upload_reader_with_progress(name, reader, size, parent, progress, cancel)`
+  insert `progress: impl FnMut(TransferProgress)` immediately before `cancel`
+  and report plaintext progress (D-016). The legacy upload methods keep their
+  signatures and pass a no-op observer.
+
+Uploads are not resumable; only whole-upload retries for seekable/in-memory
+sources are supported. `chunks_pack_size` bounds streaming memory: a positive
+configured value caps each encrypted pack independently of total size, while
+`-1` explicitly requests one pack for the whole upload and opts out of the
+bounded-memory guarantee.
+
+`TransferProgress` lives in `model` and is re-exported at the crate root. Its
+`transferred()`, `total()` and `is_complete()` accessors carry only byte
+counts; `Display` formats `transferred/total`, and neither `Debug` nor
+`Display` includes names, keys, URLs or plaintext.
+
+Progress semantics (D-016):
+
+- `total` is the declared size for uploads and the `s` value resolved from
+  `g` for downloads; every snapshot satisfies `0 <= transferred <= total`.
+- Each attempt delivers an initial `0/total` snapshot after validation (and,
+  for downloads, after `g` resolution) before data transfer begins. A
+  zero-byte transfer delivers exactly one `0/0` snapshot.
+- `transferred` counts plaintext bytes: for downloads after each successful
+  plaintext write, and for uploads after each accepted upload pack. Updates
+  are delivered only when the value changes and are non-decreasing within one
+  attempt.
+- Whole-upload retries start the next attempt with a fresh `0/total` snapshot,
+  so values may decrease between attempts; `total/total` is delivered at most
+  once per attempt.
+- `transferred == total` means all plaintext bytes were written (downloads)
+  or accepted in packs (uploads), not that MetaMac verification, flush/rename
+  or `p` node creation succeeded. The final snapshot may precede the download
+  MetaMac check or upload `p` request, and a failure afterwards emits no
+  further snapshot.
+- No snapshot is delivered after `Error::Cancelled` or any other error
+  returns; failures before data transfer invoke no observer.
+- The observer runs synchronously and inline on the calling task, is never
+  spawned, and runs without any client lock held. Keep callbacks prompt and
+  never block the async runtime.
 
 ```rust,no_run
-use meganz_api_rs::{ClientOptions, DownloadTarget, Error, MegaClient, NodeType};
+use meganz_api_rs::{
+    ClientOptions, DownloadTarget, Error, MegaClient, NodeType, TransferProgress,
+};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::main]
@@ -239,20 +310,33 @@ async fn main() -> Result<(), Error> {
             &cancel,
         )
         .await?;
+    let _from_disk = client
+        .upload_file_with_progress("local.bin", root, |progress: TransferProgress| {
+            println!("upload {progress}");
+        }, &cancel)
+        .await?;
+    let mut reader: &[u8] = b"synthetic stream";
+    let _streamed = client
+        .upload_reader("stream.bin", &mut reader, 16, root, &cancel)
+        .await?;
     let written = client
-        .download_to_file(DownloadTarget::Node(&uploaded), "report.bin", &cancel)
+        .download_to_file_with_progress(
+            DownloadTarget::Node(&uploaded),
+            "report.bin",
+            |progress| println!("download {progress}"),
+            &cancel,
+        )
         .await?;
     let _ = written;
-    let _from_disk = client.upload_file("local.bin", root, &cancel).await?;
 
     client.logout(&cancel).await?;
     Ok(())
 }
 ```
 
-Both upload entry points validate name, parent and session before doing local
-I/O or network work. Upload helpers are not resumable; the client retries
-transient failures according to its bounded options.
+Upload entry points validate name, parent and session before doing local I/O
+or network work. See D-016 for the full streaming and progress contract and
+D-017 for the MSRV policy.
 
 ## Public links
 
