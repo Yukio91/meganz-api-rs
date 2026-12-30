@@ -18,7 +18,7 @@ use zeroize::Zeroizing;
 use crate::crypto::attributes::Attributes;
 use crate::crypto::encrypt_key;
 use crate::crypto::file_cipher::{build_full_key, chunk_pack_sizes, chunk_positions, FileCipher};
-use crate::crypto::fingerprint::fingerprint_bytes;
+use crate::crypto::fingerprint::{fingerprint_bytes, fingerprint_from_reader};
 use crate::error::Error;
 use crate::model::node::{decode_node, NodeInput, ShareKeyMap};
 use crate::model::{Node, NodeType};
@@ -198,7 +198,7 @@ impl MegaClient {
     /// `u` and `p` requests use the normal API transport policy, but a
     /// retryable pack response (`-3`, `-4`, `-5`) or a pack transport failure
     /// is returned immediately without an upload-level retry. Any source,
-    /// cipher, pack or cancellation failure before `p` completes is returned
+    /// cipher, pack or cancellation failure before `p` is sent is returned
     /// without sending the node-creating `p` request. The file node is created
     /// only after the final pack supplies a completion handle.
     ///
@@ -265,16 +265,43 @@ impl MegaClient {
     /// Uploads the file at `path` as a new node under `parent`.
     ///
     /// The node name is the final UTF-8 file name component of `path`; the
-    /// file bytes are read from disk and the modification time becomes the
-    /// Unix-second modification date (when representable). Validation of the
-    /// name, parent and session happens before local I/O, and the upload
-    /// itself follows [`MegaClient::upload_bytes`].
+    /// modification time becomes the Unix-second modification date (when
+    /// representable), matching [`MegaClient::upload_bytes`]. Validation of the
+    /// name, parent and session happens before local I/O. The file metadata
+    /// supplies the declared upload size and modification date; when a
+    /// modification date is available, the `c` fingerprint is computed from
+    /// seeked file reads without retaining the file contents in memory.
+    ///
+    /// File bytes are encrypted with a fresh random file key and IV and
+    /// streamed through the same incremental pack engine as
+    /// [`MegaClient::upload_reader`], posting encrypted packs to
+    /// `<url>/<chunk_start>`. Peak buffering holds at most one encrypted pack,
+    /// one plaintext read chunk and cipher scratch space; a positive configured
+    /// [`crate::ClientOptions::chunks_pack_size`] bounds memory independently
+    /// of the file size, while `chunks_pack_size = -1` requests one pack for
+    /// the whole file and opts out of the bounded-memory guarantee.
+    ///
+    /// Retryable pack failures (`-3`, `-4`, `-5` and sanitized pack transport
+    /// failures) restart the whole upload: the file is reopened at byte 0 with
+    /// fresh file key and IV under the same attributes and modification date,
+    /// with backoff bounded by [`crate::ClientOptions::max_attempts`]. The last
+    /// failure is returned when the budget is exhausted. Any failure before
+    /// `p` is sent (including cancellation, local I/O, a file shorter or
+    /// longer than its metadata size, or a pack failure) is returned without
+    /// sending the node-creating `p` request.
     ///
     /// # Errors
     ///
-    /// Same errors as [`MegaClient::upload_bytes`], plus
-    /// [`Error::InvalidInput`] when `path` has no UTF-8 file name and
-    /// [`Error::Io`] when reading metadata or file contents fails.
+    /// Returns [`Error::InvalidInput`] when `path` has no UTF-8 file name, the
+    /// file size is out of range or `parent` is a file, [`Error::NotLoggedIn`]
+    /// without an active session, [`Error::Cancelled`] when `cancel` fires,
+    /// [`Error::Upload`] when the file is shorter or longer than its metadata
+    /// size, [`Error::Io`] when reading metadata, opening the file, computing
+    /// the fingerprint or reading file contents fails, [`Error::Api`] for
+    /// fatal upload codes, [`Error::Transport`] for sanitized transport
+    /// failures once retries are exhausted, and [`Error::UnexpectedResponse`]
+    /// for malformed upload URL, pack or create-node responses. Errors never
+    /// include file contents, keys, upload URL or response bodies.
     ///
     /// ```no_run
     /// use meganz_api_rs::{ClientOptions, MegaClient};
@@ -305,19 +332,57 @@ impl MegaClient {
         let path = path.as_ref();
         let name = upload_file_name(path)?;
         validate_upload_parent(parent)?;
-        let _session_key = Zeroizing::new(self.master_key()?);
+        let master_key = Zeroizing::new(self.master_key()?);
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
         let metadata = tokio::fs::metadata(path).await?;
+        let size = metadata.len();
+        validate_upload_size(size)?;
         let modification_date = metadata
             .modified()
             .ok()
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .and_then(|duration| i64::try_from(duration.as_secs()).ok());
-        let bytes = Zeroizing::new(tokio::fs::read(path).await?);
-        self.upload_bytes(&name, &bytes, parent, modification_date, cancel)
-            .await
+        let attributes = match modification_date {
+            Some(date) => {
+                Attributes::with_fingerprint(name, file_fingerprint(path, size, date).await?)
+            }
+            None => Attributes::new(name),
+        };
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+
+        let mut attempt: u32 = 0;
+        loop {
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            attempt = attempt.saturating_add(1);
+            let outcome = {
+                let mut file = tokio::fs::File::open(path).await?;
+                self.upload_stream_attempt(
+                    &attributes,
+                    &mut file,
+                    size,
+                    parent,
+                    &master_key,
+                    cancel,
+                )
+                .await
+            };
+            match outcome {
+                Ok(node) => return Ok(node),
+                Err(AttemptError::Fatal(error)) => return Err(error),
+                Err(AttemptError::Retry(error)) => {
+                    let Some(delay) = self.transport.upload_retry_delay(attempt) else {
+                        return Err(error);
+                    };
+                    self.transport.wait_upload_retry(delay, cancel).await?;
+                }
+            }
+        }
     }
 
     async fn upload_attempt(
@@ -612,6 +677,16 @@ fn validate_upload_size(size: u64) -> Result<(), Error> {
     Ok(())
 }
 
+async fn file_fingerprint(path: &Path, size: u64, modification_date: i64) -> Result<String, Error> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut file = std::fs::File::open(&path)?;
+        fingerprint_from_reader(&mut file, size, modification_date)
+    })
+    .await
+    .map_err(|_| Error::Io(std::io::Error::other("file fingerprint task failed")))?
+}
+
 fn upload_file_name(path: &Path) -> Result<String, Error> {
     let name = path
         .file_name()
@@ -740,6 +815,26 @@ mod tests {
         }
         names.sort();
         names
+    }
+
+    async fn write_source_file_with_mtime(path: &Path, contents: &[u8], modified_secs: u64) -> i64 {
+        tokio::fs::write(path, contents)
+            .await
+            .expect("write source file");
+        let file = std::fs::File::options()
+            .write(true)
+            .open(path)
+            .expect("open source file");
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(modified_secs))
+            .expect("set synthetic modification time");
+        drop(file);
+        std::fs::metadata(path)
+            .expect("source metadata")
+            .modified()
+            .expect("modified time")
+            .duration_since(UNIX_EPOCH)
+            .expect("unix epoch")
+            .as_secs() as i64
     }
 
     fn synthetic_plaintext(len: usize) -> Vec<u8> {
@@ -1371,6 +1466,450 @@ mod tests {
         assert_eq!(node.modification_date(), Some(expected_mtime));
         assert_eq!(node.fingerprint(), Some(expected_fp.as_str()));
         assert_eq!(directory_entries(&dir).await, vec!["sample.txt".to_owned()]);
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_streams_multi_pack_with_fingerprint_and_modification_date() {
+        let dir = temp_directory().await;
+        let path = dir.join("multi-pack.bin");
+        let plain = synthetic_plaintext(300_000);
+        let expected_mtime = write_source_file_with_mtime(&path, &plain, 1_700_000_000).await;
+        let expected_fp = fingerprint_bytes(&plain, expected_mtime).expect("fingerprint");
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/file-multi"),
+            text_responder(""),
+            text_responder(handle.clone()),
+            create_node_responder("FILE2001", plain.len() as i64, expected_mtime),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+
+        let node = client
+            .upload_file(&path, &parent, &cancel)
+            .await
+            .expect("multi-pack file upload succeeds");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(
+            requests[0].json_body(),
+            json!([{"a": "u", "s": plain.len() as i64}])
+        );
+        assert_eq!(requests[1].path, "/upload/file-multi/0");
+        assert_eq!(requests[1].body.len(), 131_072);
+        assert_eq!(requests[2].path, "/upload/file-multi/131072");
+        assert_eq!(requests[2].body.len(), plain.len() - 131_072);
+        assert_eq!(requests[3].path, "/cs");
+        let create_body = requests[3].json_body();
+        assert_eq!(create_body[0]["a"], "p");
+        assert_eq!(create_body[0]["t"], PARENT_ID);
+        assert_eq!(create_body[0]["n"][0]["h"], handle.as_str());
+        let (file_key, iv, meta_mac, attributes) = decrypt_create_node(&create_body);
+        assert_eq!(attributes.name.as_deref(), Some("multi-pack.bin"));
+        assert_eq!(
+            attributes.fingerprint.as_deref(),
+            Some(expected_fp.as_str())
+        );
+        let mut ciphertext = Vec::new();
+        ciphertext.extend_from_slice(&requests[1].body);
+        ciphertext.extend_from_slice(&requests[2].body);
+        assert_eq!(ciphertext.len(), plain.len());
+        assert_eq!(
+            decrypt_ciphertext(&ciphertext, file_key, iv, meta_mac),
+            plain
+        );
+        assert_eq!(node.id(), "FILE2001");
+        assert_eq!(node.name(), Some("multi-pack.bin"));
+        assert_eq!(node.size(), plain.len() as i64);
+        assert_eq!(node.modification_date(), Some(expected_mtime));
+        assert_eq!(node.fingerprint(), Some(expected_fp.as_str()));
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_streams_incrementally_and_surfaces_late_shrink_as_upload_error() {
+        let dir = temp_directory().await;
+        let path = dir.join("incremental.bin");
+        let plain = synthetic_plaintext(300_000);
+        write_source_file_with_mtime(&path, &plain, 1_700_000_000).await;
+        let source_path = path.clone();
+        let shrink_after_first_pack: TestResponder = Box::new(move |_request, mut stream| {
+            let source_path = source_path.clone();
+            Box::pin(async move {
+                tokio::fs::write(&source_path, b"partial")
+                    .await
+                    .expect("shrink source after first pack");
+                let _ = stream.write_all(&http_text_response("")).await;
+                let _ = stream.flush().await;
+                let _ = stream.shutdown().await;
+            })
+        });
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/file-incremental"),
+            shrink_after_first_pack,
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+
+        let error = client
+            .upload_file(&path, &parent, &cancel)
+            .await
+            .expect_err("shrunk source fails");
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source ended before declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[1].path, "/upload/file-incremental/0");
+        assert_eq!(requests[1].body.len(), 131_072);
+        assert!(requests
+            .iter()
+            .filter(|request| request.path == "/cs")
+            .all(|request| request.json_body()[0]["a"] == "u"));
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_retries_from_byte_zero_on_retryable_pack_code() {
+        let dir = temp_directory().await;
+        let path = dir.join("retry-code.bin");
+        let plain = synthetic_plaintext(300_000);
+        let expected_mtime = write_source_file_with_mtime(&path, &plain, 1_700_000_222).await;
+        let expected_fp = fingerprint_bytes(&plain, expected_mtime).expect("fingerprint");
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/file-retry-code"),
+            text_responder(""),
+            text_responder("-4"),
+            upload_url_responder("/upload/file-retry-code"),
+            text_responder(""),
+            text_responder(handle.clone()),
+            create_node_responder("FILE2002", plain.len() as i64, expected_mtime),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 2,
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+
+        let node = client
+            .upload_file(&path, &parent, &cancel)
+            .await
+            .expect("file upload retries");
+
+        let requests = server.requests().await;
+        let expected_paths = [
+            "/cs",
+            "/upload/file-retry-code/0",
+            "/upload/file-retry-code/131072",
+            "/cs",
+            "/upload/file-retry-code/0",
+            "/upload/file-retry-code/131072",
+            "/cs",
+        ];
+        assert_eq!(requests.len(), expected_paths.len());
+        for (request, expected) in requests.iter().zip(expected_paths) {
+            assert_eq!(request.path, expected);
+        }
+        for request in &requests[..6] {
+            if request.path == "/cs" {
+                assert_eq!(
+                    request.json_body(),
+                    json!([{"a": "u", "s": plain.len() as i64}])
+                );
+            }
+        }
+        let create_body = requests[6].json_body();
+        assert_eq!(create_body[0]["a"], "p");
+        assert_eq!(create_body[0]["t"], PARENT_ID);
+        assert_eq!(create_body[0]["n"][0]["h"], handle.as_str());
+        let (file_key, iv, meta_mac, attributes) = decrypt_create_node(&create_body);
+        assert_eq!(attributes.name.as_deref(), Some("retry-code.bin"));
+        assert_eq!(
+            attributes.fingerprint.as_deref(),
+            Some(expected_fp.as_str())
+        );
+        let mut ciphertext = Vec::new();
+        ciphertext.extend_from_slice(&requests[4].body);
+        ciphertext.extend_from_slice(&requests[5].body);
+        assert_eq!(requests[4].body.len(), 131_072);
+        assert_eq!(requests[5].body.len(), plain.len() - 131_072);
+        assert_eq!(
+            decrypt_ciphertext(&ciphertext, file_key, iv, meta_mac),
+            plain
+        );
+        assert_eq!(node.id(), "FILE2002");
+        assert_eq!(node.name(), Some("retry-code.bin"));
+        assert_eq!(node.size(), plain.len() as i64);
+        assert_eq!(node.modification_date(), Some(expected_mtime));
+        assert_eq!(node.fingerprint(), Some(expected_fp.as_str()));
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_retries_from_byte_zero_after_pack_transport_failure() {
+        let dir = temp_directory().await;
+        let path = dir.join("retry-transport.bin");
+        let plain = synthetic_plaintext(300_000);
+        let expected_mtime = write_source_file_with_mtime(&path, &plain, 1_700_000_333).await;
+        let expected_fp = fingerprint_bytes(&plain, expected_mtime).expect("fingerprint");
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/file-retry-transport"),
+            abort_responder(),
+            upload_url_responder("/upload/file-retry-transport"),
+            text_responder(""),
+            text_responder(handle.clone()),
+            create_node_responder("FILE2003", plain.len() as i64, expected_mtime),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 2,
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+
+        let node = client
+            .upload_file(&path, &parent, &cancel)
+            .await
+            .expect("file upload retries after transport failure");
+
+        let requests = server.requests().await;
+        let expected_paths = [
+            "/cs",
+            "/upload/file-retry-transport/0",
+            "/cs",
+            "/upload/file-retry-transport/0",
+            "/upload/file-retry-transport/131072",
+            "/cs",
+        ];
+        assert_eq!(requests.len(), expected_paths.len());
+        for (request, expected) in requests.iter().zip(expected_paths) {
+            assert_eq!(request.path, expected);
+        }
+        let create_body = requests[5].json_body();
+        assert_eq!(create_body[0]["a"], "p");
+        assert_eq!(create_body[0]["n"][0]["h"], handle.as_str());
+        let (file_key, iv, meta_mac, attributes) = decrypt_create_node(&create_body);
+        assert_eq!(attributes.name.as_deref(), Some("retry-transport.bin"));
+        assert_eq!(
+            attributes.fingerprint.as_deref(),
+            Some(expected_fp.as_str())
+        );
+        let mut ciphertext = Vec::new();
+        ciphertext.extend_from_slice(&requests[3].body);
+        ciphertext.extend_from_slice(&requests[4].body);
+        assert_eq!(requests[3].body.len(), 131_072);
+        assert_eq!(requests[4].body.len(), plain.len() - 131_072);
+        assert_eq!(
+            decrypt_ciphertext(&ciphertext, file_key, iv, meta_mac),
+            plain
+        );
+        assert_eq!(node.id(), "FILE2003");
+        assert_eq!(node.name(), Some("retry-transport.bin"));
+        assert_eq!(node.size(), plain.len() as i64);
+        assert_eq!(node.modification_date(), Some(expected_mtime));
+        assert_eq!(node.fingerprint(), Some(expected_fp.as_str()));
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_rejects_file_shrunk_after_metadata_without_create() {
+        let dir = temp_directory().await;
+        let path = dir.join("shrunk.bin");
+        let plain = synthetic_plaintext(300_000);
+        write_source_file_with_mtime(&path, &plain, 1_700_000_000).await;
+        let source_path = path.clone();
+        let shrink_on_upload_url: TestResponder = Box::new(move |_request, mut stream| {
+            let source_path = source_path.clone();
+            Box::pin(async move {
+                tokio::fs::write(&source_path, b"tiny")
+                    .await
+                    .expect("shrink source file");
+                let local = stream.local_addr().expect("local address");
+                let body =
+                    json!([{ "p": format!("http://{local}/upload/file-shrunk") }]).to_string();
+                let _ = stream.write_all(&http_json(&body)).await;
+                let _ = stream.flush().await;
+                let _ = stream.shutdown().await;
+            })
+        });
+        let server = MockServer::start(vec![shrink_on_upload_url]).await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+
+        let error = client
+            .upload_file(&path, &parent, &cancel)
+            .await
+            .expect_err("short file rejected");
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source ended before declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(
+            requests[0].json_body(),
+            json!([{"a": "u", "s": plain.len() as i64}])
+        );
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn upload_file_rejects_file_grown_after_metadata_without_create() {
+        let dir = temp_directory().await;
+        let path = dir.join("grown.bin");
+        let plain = synthetic_plaintext(100_000);
+        write_source_file_with_mtime(&path, &plain, 1_700_000_000).await;
+        let source_path = path.clone();
+        let grow_on_upload_url: TestResponder = Box::new(move |_request, mut stream| {
+            let source_path = source_path.clone();
+            Box::pin(async move {
+                let mut contents = tokio::fs::read(&source_path)
+                    .await
+                    .expect("read source file");
+                contents.extend_from_slice(b"grown-past-metadata");
+                tokio::fs::write(&source_path, &contents)
+                    .await
+                    .expect("grow source file");
+                let local = stream.local_addr().expect("local address");
+                let body =
+                    json!([{ "p": format!("http://{local}/upload/file-grown") }]).to_string();
+                let _ = stream.write_all(&http_json(&body)).await;
+                let _ = stream.flush().await;
+                let _ = stream.shutdown().await;
+            })
+        });
+        let server = MockServer::start(vec![grow_on_upload_url]).await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+
+        let error = client
+            .upload_file(&path, &parent, &cancel)
+            .await
+            .expect_err("long file rejected");
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source exceeds declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(
+            requests[0].json_body(),
+            json!([{"a": "u", "s": plain.len() as i64}])
+        );
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn streaming_engine_read_failure_after_partial_transfer_posts_earlier_pack_without_create(
+    ) {
+        let plain = synthetic_plaintext(200_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/file-read-error"),
+            text_responder(""),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let master_key = Zeroizing::new(client.master_key().expect("master key"));
+        let attributes = Attributes::new("file-read-error.bin");
+        let mut reader = ScriptedReader::failing_after(&plain, 150_000);
+
+        let result = client
+            .upload_stream_attempt(
+                &attributes,
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &master_key,
+                &cancel,
+            )
+            .await;
+        match result {
+            Err(AttemptError::Fatal(Error::Io(error))) => {
+                assert_eq!(error.kind(), io::ErrorKind::Other);
+            }
+            _ => panic!("expected fatal I/O error"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[1].path, "/upload/file-read-error/0");
+        assert_eq!(requests[1].body.len(), 131_072);
+    }
+
+    #[tokio::test]
+    async fn upload_file_pre_cancelled_returns_cancelled_before_io_or_requests() {
+        let server = MockServer::start(Vec::new()).await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let parent = directory_node(PARENT_ID);
+        let dir = temp_directory().await;
+        let missing = dir.join("missing.bin");
+
+        let error = client
+            .upload_file(&missing, &parent, &cancel)
+            .await
+            .expect_err("pre-cancelled file upload");
+        assert!(matches!(error, Error::Cancelled));
+        assert!(server.requests().await.is_empty());
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 
