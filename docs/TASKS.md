@@ -48,7 +48,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
 | T-124 | M6 | 0.2.0 streaming and progress API contract | done | - |
 | T-125 | M6 | Streaming upload from `AsyncRead` | done | T-124 |
-| T-126 | M6 | Bounded-memory `upload_file` with seekable retries | in-progress | T-125 |
+| T-126 | M6 | Bounded-memory `upload_file` with seekable retries | done | T-125 |
 | T-127 | M6 | Download progress reporting | planned | T-126 |
 | T-128 | M6 | Upload progress reporting | planned | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | planned | T-128 |
@@ -87,33 +87,8 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M6 - Streaming uploads, progress and 0.2.0
 
-T-124 and T-125 are completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-126 - Bounded-memory `upload_file` with seekable retries
-
-- **Status:** in-progress (branch: feat/upload-file-stream).
-- **Milestone:** M6.
-- **Blocker:** T-125.
-- **Scope:** `src/client/upload.rs`, `src/crypto/fingerprint.rs` only if a
-  seek-based helper is needed (no format change), module/loopback tests,
-  rustdoc. Owns version 0.1.2 and the top `CHANGELOG.md` section. No public
-  signature change unless D-016 requires one.
-- **Acceptance:**
-  - `upload_file` no longer reads the whole file; it streams plaintext from
-    the file through the T-125 engine in bounded buffers and computes the
-    existing fingerprint and modification date without retaining file bytes.
-  - Whole-upload retries reopen or seek the source to byte 0 and repeat with
-    fresh key material under the same attributes, bounded by existing retry
-    policy; a retry after a pack failure yields a node whose ciphertext and
-    fingerprint decrypt and verify correctly.
-  - File metadata/open/read errors and cancellation return typed errors
-    without creating a node; a file shorter or longer than its declared size
-    does not send `p`.
-  - Offline loopback tests cover a multi-pack file, retry from byte 0,
-    preserved modification date and fingerprint, read failure, cancellation
-    and unchanged `upload_bytes`; existing upload tests remain green.
-- **Notes:** keep 0.1.0 semantics (node name, mtime, fingerprint) and bounded
-  memory; no full-file `tokio::fs::read` fallback.
+T-124, T-125 and T-126 are completed and archived in
+`docs/TASKS-ARCHIVE.md`.
 
 ### T-127 - Download progress reporting
 

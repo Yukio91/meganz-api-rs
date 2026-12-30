@@ -707,3 +707,32 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** reuse the existing file cipher, pack layout and wire DTOs; no
   crypto format changes. Keep whole-upload retry support for seekable sources
   in T-126.
+
+### T-126 - Bounded-memory `upload_file` with seekable retries
+
+- **Status:** done. Canon: commits `ed63403` and `07ef21f`; `upload_file`
+  streams through the bounded pack engine, computes the fingerprint from
+  seeked samples and retries whole uploads from byte 0 with fresh keys under
+  the same attributes; 0.1.2; gate `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-125.
+- **Scope:** `src/client/upload.rs`, `src/crypto/fingerprint.rs` only if a
+  seek-based helper is needed (no format change), module/loopback tests,
+  rustdoc. Owns version 0.1.2 and the top `CHANGELOG.md` section. No public
+  signature change unless D-016 requires one.
+- **Acceptance:**
+  - `upload_file` no longer reads the whole file; it streams plaintext from
+    the file through the T-125 engine in bounded buffers and computes the
+    existing fingerprint and modification date without retaining file bytes.
+  - Whole-upload retries reopen or seek the source to byte 0 and repeat with
+    fresh key material under the same attributes, bounded by existing retry
+    policy; a retry after a pack failure yields a node whose ciphertext and
+    fingerprint decrypt and verify correctly.
+  - File metadata/open/read errors and cancellation return typed errors
+    without creating a node; a file shorter or longer than its declared size
+    does not send `p`.
+  - Offline loopback tests cover a multi-pack file, retry from byte 0,
+    preserved modification date and fingerprint, read failure, cancellation
+    and unchanged `upload_bytes`; existing upload tests remain green.
+- **Notes:** keep 0.1.0 semantics (node name, mtime, fingerprint) and bounded
+  memory; no full-file `tokio::fs::read` fallback.
