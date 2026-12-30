@@ -46,7 +46,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-119 | M5 | README, usage guide and rustdoc examples | done | T-117 |
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | done | T-117, T-119 |
 | T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
-| T-124 | M6 | 0.2.0 streaming and progress API contract | in-progress | - |
+| T-124 | M6 | 0.2.0 streaming and progress API contract | done | - |
 | T-125 | M6 | Streaming upload from `AsyncRead` | planned | T-124 |
 | T-126 | M6 | Bounded-memory `upload_file` with seekable retries | planned | T-125 |
 | T-127 | M6 | Download progress reporting | planned | T-126 |
@@ -87,37 +87,7 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M6 - Streaming uploads, progress and 0.2.0
 
-### T-124 - 0.2.0 streaming and progress API contract
-
-- **Status:** in-progress (branch: feat/transfer-contract).
-- **Milestone:** M6.
-- **Blocker:** -.
-- **Scope:** `docs/DECISIONS.md` (add D-016 and amend or supersede the
-  affected clauses of D-010 and D-013), `docs/OPEN-QUESTIONS.md` only if a
-  real owner question remains. Docs-only; no source, manifest or version
-  changes.
-- **Acceptance:**
-  - D-016 records exact public names, signatures and rustdoc contracts for:
-    bounded-memory `upload_file`; upload from a non-seekable
-    `AsyncRead + Unpin` with caller-declared size; and progress reporting for
-    both downloads and uploads without changing any existing 0.1.0 method
-    signature.
-  - D-016 fixes the behavior for streaming metadata and fingerprint
-    attributes, retry policy for seekable versus non-seekable sources, length
-    mismatch and I/O errors, cancellation, and the guarantee that a failed,
-    cancelled or wrong-length upload never sends the node-creating `p`
-    request.
-  - D-016 fixes progress semantics: public progress type and observer shape,
-    plaintext byte units, total source, final-event timing, zero-byte input,
-    upload retry rewind/reset behavior, and silence after error or cancel;
-    progress never exposes names, keys or plaintext.
-  - D-010 and D-013 point to D-016 where their 0.1.0 restrictions are lifted;
-    T-125..T-128 have no unresolved API question. Gate prints `GATE PASSED`;
-    no version bump or changelog entry.
-- **Notes:** approved 0.2.0 scope: streaming uploads, transfer progress,
-  honest MSRV with a lockfile-free consumer check, examples/docs and release
-  readiness. Prefer additive APIs. Use `CancellationToken` last and typed
-  errors; add no dependency unless justified.
+T-124 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-125 - Streaming upload from `AsyncRead`
 
