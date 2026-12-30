@@ -47,7 +47,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-120 | M5 | CI, release metadata and 0.1.0 readiness | done | T-117, T-119 |
 | T-123 | M5 | Restore Rust 1.80 compatible lockfile | done | T-120 |
 | T-124 | M6 | 0.2.0 streaming and progress API contract | done | - |
-| T-125 | M6 | Streaming upload from `AsyncRead` | planned | T-124 |
+| T-125 | M6 | Streaming upload from `AsyncRead` | done | T-124 |
 | T-126 | M6 | Bounded-memory `upload_file` with seekable retries | planned | T-125 |
 | T-127 | M6 | Download progress reporting | planned | T-126 |
 | T-128 | M6 | Upload progress reporting | planned | T-127 |
@@ -87,39 +87,7 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M6 - Streaming uploads, progress and 0.2.0
 
-T-124 is completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-125 - Streaming upload from `AsyncRead`
-
-- **Status:** planned (branch: -).
-- **Milestone:** M6.
-- **Blocker:** T-124.
-- **Scope:** `src/client/upload.rs`, `src/client/mod.rs` and `src/lib.rs` only
-  for the exports D-016 adds, `src/error.rs` only if D-016 adds an error
-  variant, module/loopback tests, matching rustdoc. Owns version bump 0.1.1
-  and the top `CHANGELOG.md` section. No changes to `upload_bytes` or
-  `upload_file` behavior.
-- **Acceptance:**
-  - Public `AsyncRead` upload entry point from D-016 exists with the exact
-    signature, validates name, parent, session, declared size and cancellation
-    before any read or request, and has a compile-checked rustdoc example.
-  - Input is read, encrypted and posted incrementally in bounded chunks
-    independent of total size; payloads spanning multiple chunks and packs
-    upload correctly, including a zero-byte input and default/custom
-    `ClientOptions::chunks_pack_size`.
-  - A non-seekable source is never rewound: after a retryable pack/transport
-    failure the call returns the typed error per D-016 instead of restarting;
-    attributes and modification-date handling follow D-016.
-  - Reader shorter or longer than the declared size, reader I/O error,
-    cancellation, fatal/retryable pack failure and malformed response return
-    the documented typed error and never send the node-creating `p` request;
-    errors and logs contain no plaintext, keys or response bodies.
-  - Offline loopback tests cover multi-pack success, empty input, short and
-    long readers, I/O failure, mid-stream cancellation, retryable failure
-    without restart, fatal API code and no `p` after any failure.
-- **Notes:** reuse the existing file cipher, pack layout and wire DTOs; no
-  crypto format changes. Keep whole-upload retry support for seekable sources
-  in T-126.
+T-124 and T-125 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-126 - Bounded-memory `upload_file` with seekable retries
 
