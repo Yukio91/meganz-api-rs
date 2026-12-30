@@ -23,6 +23,7 @@ wire format or workflow rule.
 | D-014 | Release metadata for 0.1.0 | accepted |
 | D-015 | Offline-only test policy | accepted |
 | D-016 | 0.2.0 streaming uploads and transfer progress | accepted |
+| D-017 | Honest MSRV and lockfile-free consumer checks | accepted |
 
 ## D-001 - Standalone crate identity and layout
 
@@ -379,3 +380,33 @@ wire format or workflow rule.
   0.1.0 exclusions remain out of scope. No new dependency is required.
   T-125..T-128 implement this contract; wire formats and crypto layouts are
   unchanged.
+
+## D-017 - Honest MSRV and lockfile-free consumer checks
+
+- **Status:** accepted (2026-12-30)
+- **Context:** T-123 restored a Rust 1.80-compatible `Cargo.lock` and CI
+  checked the locked crate on 1.80.0, but a committed lockfile does not
+  constrain downstream consumers. A fresh external crate with no lockfile
+  resolves the current dependency graph from crates.io, where `url`/`idna`
+  select `icu_provider 2.4.0` and `icu_* 2.4.0`; those crates use edition 2024
+  and declare `rust-version = 1.88`. The 2026-12-30 probe fails on Rust 1.80
+  at manifest parsing (`feature edition2024 is required`) and the resolved
+  graph requires Rust up to 1.88, so the 1.80 claim was wrong for real
+  consumers.
+- **Decision:** Declare the verified fresh-resolution minimum as
+  `rust-version = "1.88"` in `Cargo.toml` and keep all active MSRV text in
+  README, AGENTS.md, rustdoc and CI in agreement with it. Regenerate
+  `Cargo.lock` on stable and keep the MSRV CI job on 1.88.0 using `--locked`.
+  Add a CI lockfile-free downstream consumer job that creates a temporary
+  crate depending on `meganz-api-rs` by path with no lockfile and runs
+  `cargo check` on 1.88.0 and stable. Do not upper-pin transitive dependencies
+  to preserve an older MSRV; raise `rust-version` honestly when the dependency
+  graph's minimum increases.
+- **Consequences:** Consumers must use Rust 1.88 or newer unless they pin
+  older compatible dependency versions in their own lockfile. A locked
+  checkout on 1.80 now fails early while Cargo parses `icu_provider 2.4.0`
+  (edition 2024 required), and the root manifest declares
+  `rust-version = "1.88"`. CI proves both the locked crate and a fresh
+  lockfile-free consumer on the declared MSRV. Dependency updates that raise
+  the transitive minimum require raising `rust-version` and the active MSRV
+  text together.

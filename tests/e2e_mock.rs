@@ -541,7 +541,7 @@ async fn e2e_hashcash_handshakes_and_retry_after_busy() {
 
     let requests = server.requests().await;
     assert_eq!(requests.len(), 6);
-    for pair in requests.chunks_exact(2) {
+    for pair in requests.as_chunks::<2>().0 {
         assert_eq!(pair[0].action(), pair[1].action());
         assert_eq!(pair[0].query_param("id"), pair[1].query_param("id"));
         assert_eq!(pair[0].path, pair[1].path);

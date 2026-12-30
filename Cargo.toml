@@ -1,9 +1,9 @@
 [package]
 name = "meganz-api-rs"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 license = "MIT"
-rust-version = "1.80"
+rust-version = "1.88"
 authors = ["Yukio91"]
 description = "Unofficial async Rust client library for the MEGA cloud storage API"
 repository = "https://github.com/Yukio91/meganz-api-rs"

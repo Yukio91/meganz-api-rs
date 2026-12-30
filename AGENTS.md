@@ -3,7 +3,7 @@
 `meganz-api-rs` is a standalone, asynchronous Rust client library for the MEGA
 cloud storage API. It is an independent implementation of the protocol and
 feature set of the MIT-licensed C# `MegaApiClient` (attribution in `LICENSE`).
-Stack: Rust 2021 (MSRV 1.80), tokio, reqwest (rustls), serde, aes-gcm,
+Stack: Rust 2021 (MSRV 1.88), tokio, reqwest (rustls), serde, aes-gcm,
 num-bigint. MIT. Targets: Windows, Linux and macOS. The account checker is a
 separate consumer project; keep checker-specific concerns out of this crate.
 

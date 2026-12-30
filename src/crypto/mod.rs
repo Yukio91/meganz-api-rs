@@ -81,10 +81,7 @@ fn transform_key_blocks(data: &[u8], key: &[u8], encrypt: bool) -> Result<Vec<u8
     }
     let cipher = AesKey::new(key)?;
     let mut out = data.to_vec();
-    for chunk in out.chunks_exact_mut(16) {
-        let block: &mut [u8; 16] = chunk
-            .try_into()
-            .map_err(|_| Error::Crypto("invalid AES block".to_owned()))?;
+    for block in out.as_chunks_mut::<16>().0.iter_mut() {
         if encrypt {
             cipher.encrypt_block(block);
         } else {
@@ -104,7 +101,7 @@ pub fn encrypt_cbc_zero_iv(data: &[u8], key: &[u8]) -> Result<Vec<u8>, Error> {
     let cipher = AesKey::new(key)?;
     let mut out = Vec::with_capacity(data.len());
     let mut previous = [0u8; 16];
-    for chunk in data.chunks_exact(16) {
+    for chunk in data.as_chunks::<16>().0 {
         let mut block = [0u8; 16];
         for (i, byte) in chunk.iter().enumerate() {
             block[i] = *byte ^ previous[i];
@@ -126,7 +123,7 @@ pub fn decrypt_cbc_zero_iv(data: &[u8], key: &[u8]) -> Result<Vec<u8>, Error> {
     let cipher = AesKey::new(key)?;
     let mut out = Vec::with_capacity(data.len());
     let mut previous = [0u8; 16];
-    for chunk in data.chunks_exact(16) {
+    for chunk in data.as_chunks::<16>().0 {
         let mut block = [0u8; 16];
         block.copy_from_slice(chunk);
         let ciphertext = block;

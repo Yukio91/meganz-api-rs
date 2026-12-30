@@ -43,7 +43,7 @@ fn encrypt_key(data: &[u8], key: &[u8]) -> Result<Vec<u8>, &'static str> {
     }
     let cipher = aes::Aes128::new_from_slice(key).map_err(|_| "invalid synthetic AES key")?;
     let mut output = data.to_vec();
-    for chunk in output.chunks_exact_mut(16) {
+    for chunk in output.as_chunks_mut::<16>().0.iter_mut() {
         cipher.encrypt_block(GenericArray::from_mut_slice(chunk));
     }
     Ok(output)
