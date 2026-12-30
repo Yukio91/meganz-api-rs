@@ -18,7 +18,7 @@ holds the bootstrap commits.
 
 Transport-independent request/response envelope, pure retry/hashcash logic
 and the async HTTP transport with sanitized errors. Tasks: T-101, T-102,
-T-103.
+T-121, T-103, T-122.
 
 **Exit criteria:** loopback-mock tests prove query parameters (`id`, `ak`,
 `sid`), single-element request envelope, response/error decoding, retry

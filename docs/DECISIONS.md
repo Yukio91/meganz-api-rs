@@ -19,6 +19,7 @@ wire format or workflow rule.
 | D-010 | Out of scope for 0.1.0 | accepted |
 | D-011 | Repository git identity and GitHub account | accepted |
 | D-012 | Crate and repository name | accepted |
+| D-013 | Public facade contract and finalized API names | accepted |
 
 ## D-001 - Standalone crate identity and layout
 
@@ -201,3 +202,92 @@ wire format or workflow rule.
   name before the first push.
 - **Consequences:** Worktrees are named `meganz-api-rs-<slug>`. Publication
   stays human-gated; crates.io author metadata remains open in Q-001.
+
+## D-013 - Public facade contract and finalized API names
+
+- **Status:** accepted (2026-12-29)
+- **Context:** D-002 deferred the final method names to T-117. Until T-117 the
+  crate exposed the internal `crypto`, `protocol` and `transport` modules, so
+  wire DTOs and unredacted crypto helpers were reachable as public API, and
+  HTTP-client injection required naming the internal transport type.
+- **Decision:** The public modules are `client`, `model`, `error`, `options`
+  and `util`; `crypto`, `protocol` and `transport` are private implementation
+  layers. `MegaClient` is constructed with `MegaClient::new(ClientOptions)` or
+  `MegaClient::with_http_client(ClientOptions, reqwest::Client)` (tests and
+  custom HTTP clients); the transport-based constructor is crate-private.
+  Crate-root re-exports are `MegaClient`, `DownloadTarget`, `PublicNode`,
+  `AccountInfo`, `AuthInfos`, `FileAttribute`, `FileAttributeType`,
+  `LogonSessionToken`, `Node`, `NodeType`, `PublicLink`, `PublicLinkKind`,
+  `SessionInfo`, `SessionStatus`, `StorageMetrics`, `ClientOptions`, `Error`,
+  `TransportErrorKind`, `api_code` and `api_code_name`.
+  Final method names (every async I/O method ends with
+  `cancel: &CancellationToken`):
+  - Session: `auth_infos(email, password, mfa_code, cancel)`,
+    `login(email, password, cancel)`,
+    `login_with_mfa(email, password, mfa_code, cancel)`,
+    `login_with_auth(auth, cancel)`, `login_anonymous(cancel)`,
+    `logout(cancel)`; synchronous local state methods `is_logged_in()`,
+    `login_with_token(&LogonSessionToken)` and `recovery_key()`.
+  - Account: `account_info(cancel)`, `session_history(cancel)`.
+  - Nodes and mutations: `nodes(cancel)`, `children(parent, cancel)`,
+    `create_folder(name, parent, cancel)`, `rename(node, new_name, cancel)`,
+    `move_node(node, destination, cancel)`,
+    `delete(node, move_to_trash, cancel)`.
+  - Links: `download_link(node, cancel)` returns the URL string for file or
+    folder nodes; `node_from_link(&PublicLink, cancel)` returns a full `Node`
+    for a file link; `nodes_from_link(&PublicLink, cancel)` returns
+    `Vec<PublicNode>` for a folder link (share metadata with redacted debug).
+  - Downloads: `DownloadTarget::{Node(&Node), PublicNode(&PublicNode),
+    FileLink(&PublicLink)}` feeds `download_to_bytes(target, cancel)`
+    (in-memory buffer), `download_to_writer(target, writer, cancel)`
+    (streaming `AsyncWrite`, returns plaintext bytes written) and
+    `download_to_file(target, destination, cancel)` (temporary sibling file
+    atomically renamed after MetaMac verification, returns plaintext bytes
+    written).
+  - Uploads: `upload_bytes(name, bytes, parent, modification_date, cancel)`
+    and `upload_file(path, parent, cancel)` (reads the file into memory and
+    derives name and modification date); non-seekable stream uploads remain
+    out of scope (D-010).
+  - File attributes: `download_file_attribute(node, kind, cancel)` returns
+    `Option<Vec<u8>>` in memory and an 8-byte attribute handle is verified
+    against the response header.
+  Missing or extra behavior versus `MegaApiClient`: exceptions and events are
+  replaced by typed `Error` results and cancellation tokens; there is no
+  threading/progress callback model; public links are parsed into
+  `PublicLink` instead of URI strings; file downloading has an in-memory
+  variant plus streaming writer/atomic-file variants; uploads buffer input
+  from bytes or a file and do not accept non-seekable streams. No follow-up
+  board rows are required for 0.1.0.
+- **Consequences:** Wire DTOs and crypto/transport internals can change
+  without semver impact; the root exports and method names above are the
+  stable 0.1.0 facade contract. `cargo doc` with warnings denied and
+  `#![warn(missing_docs)]` keep the public surface documented, and
+  `#![forbid(unsafe_code)]` enforces the unsafe-code ban crate-wide.
+
+## D-014 - Release metadata for 0.1.0
+
+- **Status:** accepted (2026-12-29)
+- **Context:** Q-001 asked for the crates.io author strings and copyright line
+  before release readiness could be completed. The repository name, crate
+  name and commit identity were already fixed by D-011 and D-012.
+- **Decision:** `Cargo.toml` declares `authors = ["Yukio91"]` without an
+  email address. `LICENSE` keeps `Copyright (c) 2026 meganz-api-rs
+  contributors` alongside the upstream gpailler attribution. Preparing
+  version `0.1.0`, CI and package metadata is allowed; creating the GitHub
+  repository, pushing, tagging and `cargo publish` remain owner-only actions.
+- **Consequences:** Package metadata carries the owner name only; no noreply
+  email is published in the author field. T-120 completes locally without
+  publishing or pushing.
+
+## D-015 - Offline-only test policy
+
+- **Status:** accepted (2026-12-29)
+- **Context:** Q-002 asked whether 0.1.0 keeps all tests offline or adds
+  environment-gated live smoke tests against a dedicated account.
+- **Decision:** All automated tests, gate runs and CI jobs stay strictly
+  offline and deterministic. Tests use loopback HTTP servers and synthetic
+  fixtures only; no live MEGA accounts, credentials or opt-in live tests are
+  added to the repository.
+- **Consequences:** CI requires no secrets and can run on every push and pull
+  request. Any manual live validation is an owner-run activity outside the
+  automated test suite.

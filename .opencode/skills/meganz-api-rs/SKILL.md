@@ -34,6 +34,18 @@ stays binding in full while this skill is loaded.
   endpoints, accounts or production databases.
 - Slice before work; one board task per branch/worktree; run the gate and
   wait for `GATE PASSED`; never merge or push from a developer task.
+- Protect the main context: do not read large files whole; locate material
+  with search (`Select-String`/ripgrep) and read only targeted excerpts. Split
+  broad research, fixture inventories and self-contained drafts into
+  subagents so bulky tool output stays in child sessions and only concise
+  summaries return to the main session. Keep integration, verification and
+  commits in the main session (see `references/workflow.md`).
+- Delegate Rust code writing to the local `ollama/rust-coder:latest` worker;
+  cloud or default subagents need explicit operator approval. A local worker
+  writes code only (code, patch or diff as text): the main model applies it,
+  runs tools, tests, gate and commits. Text or tool-call JSON is normal
+  output, not missing tool support; retry the same local model up to five
+  failed code attempts before fallback (see `references/workflow.md`).
 
 ## Architecture
 
@@ -77,7 +89,7 @@ in this crate; the account checker is a separate repository that consumes
 | [references/protocol.md](references/protocol.md) | implementing requests, responses, auth/login, account info, hashcash, retries or `^!keys` flows |
 | [references/endpoints.md](references/endpoints.md) | implementing node DTOs/tree, CRUD mutations, public links, download/upload or file attributes |
 | [references/testing.md](references/testing.md) | writing tests, fixtures, golden vectors, loopback mocks or running the quality gate |
-| [references/workflow.md](references/workflow.md) | claiming/closing a board task, worktree/scope/gate mechanics, commits, review rounds and archive bookkeeping |
+| [references/workflow.md](references/workflow.md) | claiming/closing a board task, worktree/scope/gate mechanics, local-model code-only workflow, commits, review rounds and archive bookkeeping |
 
 ## Before you start
 

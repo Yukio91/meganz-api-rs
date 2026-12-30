@@ -18,9 +18,15 @@ pub const DEFAULT_RETRY_FACTOR: f64 = 1.5;
 pub const DEFAULT_CHUNKS_PACK_SIZE: i64 = 1024 * 1024;
 /// Maximum number of hashcash tokens submitted for a single API request.
 pub const DEFAULT_MAX_HASHCASH_ATTEMPTS: u32 = 3;
+/// Default total request timeout in milliseconds.
+pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 30_000;
+/// Default connection timeout in milliseconds.
+pub const DEFAULT_CONNECT_TIMEOUT_MS: u64 = 10_000;
 
-/// Configuration of the MEGA client (the `MegaClient` facade lands in the
-/// protocol/client milestone).
+/// Configuration of the MEGA client.
+///
+/// Pass to [`crate::MegaClient::new`] or
+/// [`crate::MegaClient::with_http_client`].
 #[derive(Debug, Clone)]
 pub struct ClientOptions {
     /// Application key sent as the `ak` query parameter.
@@ -41,6 +47,12 @@ pub struct ClientOptions {
     pub web_base_url: String,
     /// Maximum number of hashcash challenges solved per API request.
     pub max_hashcash_attempts: u32,
+    /// Total request timeout in milliseconds. Values below 1 ms are clamped
+    /// to 1 ms by the HTTP transport.
+    pub request_timeout_ms: u64,
+    /// Connection timeout in milliseconds. Values below 1 ms are clamped to
+    /// 1 ms by the HTTP transport.
+    pub connect_timeout_ms: u64,
     /// Optional User-Agent header value.
     pub user_agent: Option<String>,
 }
@@ -57,6 +69,8 @@ impl Default for ClientOptions {
             api_base_url: DEFAULT_API_BASE_URL.to_owned(),
             web_base_url: DEFAULT_WEB_BASE_URL.to_owned(),
             max_hashcash_attempts: DEFAULT_MAX_HASHCASH_ATTEMPTS,
+            request_timeout_ms: DEFAULT_REQUEST_TIMEOUT_MS,
+            connect_timeout_ms: DEFAULT_CONNECT_TIMEOUT_MS,
             user_agent: None,
         }
     }
@@ -89,5 +103,19 @@ impl ClientOptions {
             Some(max) => delay.min(max),
             None => delay,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_request_and_connect_timeouts_are_bounded_values() {
+        let options = ClientOptions::default();
+        assert_eq!(options.request_timeout_ms, 30_000);
+        assert_eq!(options.connect_timeout_ms, 10_000);
+        assert!(options.request_timeout_ms > 0);
+        assert!(options.connect_timeout_ms > 0);
     }
 }
