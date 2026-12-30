@@ -72,7 +72,7 @@ examples; CI runs fmt/clippy/test/doc on Linux, Windows and macOS; `cargo
 package` verification passes; `CHANGELOG.md` has `0.1.0`; gate prints
 `GATE PASSED`. Publishing/tagging remains an owner action.
 
-## M6 - Streaming uploads, progress and 0.2.0
+## M6 - Streaming uploads, progress and 0.2.0 (done)
 
 Bounded-memory uploads from non-seekable readers and seekable files, plaintext
 progress reporting for downloads and uploads, an honest MSRV checked by a
@@ -88,7 +88,10 @@ plaintext progress with tested zero-byte, retry, failure and cancellation
 behavior; the declared MSRV passes a lockfile-free downstream consumer check
 in CI; examples compile; README and `docs/USAGE.md` describe 0.2.0;
 `CHANGELOG.md` has `0.2.0`, packaging checks pass and the gate prints
-`GATE PASSED`. Tagging and publishing remain owner actions.
+`GATE PASSED`.
+
+All M6 tasks T-124..T-131 are complete and archived, and the exit criteria
+are met; tagging and publishing remain owner actions.
 
 ## Downstream: MegaAccountChecker (separate repository)
 

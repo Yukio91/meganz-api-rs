@@ -1,6 +1,7 @@
 # Usage guide
 
-This guide shows how to use `meganz-api-rs` for authentication, tree
+This guide covers `meganz-api-rs` 0.2.0 and requires Rust 1.88 or newer
+(D-017). It shows how to use `meganz-api-rs` for authentication, tree
 management, transfers, public links and error handling. For a quick overview
 see [`README.md`](../README.md); the finalized public contract is recorded in
 [`DECISIONS.md`](DECISIONS.md) (D-002, D-005, D-007, D-013, D-016, D-017).

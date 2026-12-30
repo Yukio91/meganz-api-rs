@@ -49,7 +49,7 @@ non-seekable `AsyncRead` streams (D-010, D-016). The full usage guide lives in
 
 ## Installation
 
-Add the crate from crates.io to `Cargo.toml`:
+The current release is **0.2.0**. Add the crate from crates.io to `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -212,10 +212,11 @@ Preparing a release in the repository does not publish it. The owner performs
 these steps with their own credentials; no tokens or credentials belong in the
 repository or CI:
 
-1. Create the GitHub repository `Yukio91/meganz-api-rs` if it does not exist.
-2. Push `main` and push the `v0.1.0` tag.
+1. Land and merge the release changes, then push `develop` and `main`.
+2. Tag the release commit with `v0.2.0` and push the tag.
 3. Run `cargo publish` from an authenticated crates.io environment.
-4. Verify the crates.io and docs.rs pages after propagation.
+4. Verify the crates.io and docs.rs pages and the GitHub release/tag after
+   propagation.
 
 ## Contributing workflow
 
