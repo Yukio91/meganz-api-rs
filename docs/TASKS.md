@@ -13,9 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M5 are complete and archived. M6 (T-124..T-131) is sliced
-> below for 0.2.0; T-124 is the first claimable task, and each later task
-> becomes claimable once its listed blocker is done.
+> **Gate:** M0-M6 are complete and archived (no task in flight).
 
 ## Board
 
@@ -53,7 +51,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-128 | M6 | Upload progress reporting | done | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
-| T-131 | M6 | 0.2.0 release readiness | in-progress | T-124..T-130 |
+| T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
 
 ## M0 task details
 
@@ -87,32 +85,5 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M6 - Streaming uploads, progress and 0.2.0
 
-T-124, T-125, T-126, T-127, T-128, T-129 and T-130 are completed and archived
-in `docs/TASKS-ARCHIVE.md`.
-
-### T-131 - 0.2.0 release readiness
-
-- **Status:** in-progress (branch: feat/release-0-2-0).
-- **Milestone:** M6.
-- **Blocker:** T-124..T-130.
-- **Scope:** `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`,
-  `docs/USAGE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md` only if an accepted
-  decision needs a status note, board bookkeeping. Version becomes 0.2.0;
-  tagging and publishing stay owner-only.
-- **Acceptance:**
-  - `Cargo.toml` and the root package entry in `Cargo.lock` are 0.2.0.
-  - `CHANGELOG.md` has a Keep a Changelog `## 0.2.0` section dated on release
-    preparation that consolidates the 0.1.1-0.1.5 changes and keeps 0.1.0
-    history; no unbumped in-flight section remains above it.
-  - README, `docs/USAGE.md`, rustdoc, examples and package metadata agree on
-    version 0.2.0 and the verified MSRV; release handoff lists owner-only
-    steps for merging, tagging `v0.2.0`, `cargo publish` and post-publish
-    verification with no credentials in the repository.
-  - `docs/ROADMAP.md` marks M6 complete and its exit criteria met; all M6
-    tasks are archived; gate prints `GATE PASSED`; `cargo test --locked
-    --all-features`, `cargo doc --no-deps --all-features` with warnings
-    denied, `cargo package --list` and the offline `cargo package` build check
-    pass.
-- **Notes:** no new features in this task. If any M6 exit criterion is unmet,
-  stop and report instead of declaring readiness. Owner pushes, tags and
-  publishes after local landing.
+T-124, T-125, T-126, T-127, T-128, T-129, T-130 and T-131 are completed and
+archived in `docs/TASKS-ARCHIVE.md`.
