@@ -198,7 +198,7 @@ impl MegaClient {
     /// `u` and `p` requests use the normal API transport policy, but a
     /// retryable pack response (`-3`, `-4`, `-5`) or a pack transport failure
     /// is returned immediately without an upload-level retry. Any source,
-    /// cipher, pack or cancellation failure before `p` completes is returned
+    /// cipher, pack or cancellation failure before `p` is sent is returned
     /// without sending the node-creating `p` request. The file node is created
     /// only after the final pack supplies a completion handle.
     ///
@@ -286,7 +286,7 @@ impl MegaClient {
     /// fresh file key and IV under the same attributes and modification date,
     /// with backoff bounded by [`crate::ClientOptions::max_attempts`]. The last
     /// failure is returned when the budget is exhausted. Any failure before
-    /// `p` completes (including cancellation, local I/O, a file shorter or
+    /// `p` is sent (including cancellation, local I/O, a file shorter or
     /// longer than its metadata size, or a pack failure) is returned without
     /// sending the node-creating `p` request.
     ///
