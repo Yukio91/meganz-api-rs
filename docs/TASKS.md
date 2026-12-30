@@ -53,7 +53,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-128 | M6 | Upload progress reporting | done | T-127 |
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
-| T-131 | M6 | 0.2.0 release readiness | planned | T-124..T-130 |
+| T-131 | M6 | 0.2.0 release readiness | in-progress | T-124..T-130 |
 
 ## M0 task details
 
@@ -92,7 +92,7 @@ in `docs/TASKS-ARCHIVE.md`.
 
 ### T-131 - 0.2.0 release readiness
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/release-0-2-0).
 - **Milestone:** M6.
 - **Blocker:** T-124..T-130.
 - **Scope:** `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`,
