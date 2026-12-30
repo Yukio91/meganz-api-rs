@@ -1,15 +1,17 @@
 //! Chunked encrypted file uploads and file node creation.
 //!
-//! [`MegaClient::upload_bytes`] and [`MegaClient::upload_file`] reserve a
-//! temporary upload URL with `u`, encrypt the plaintext with a random 128-bit
-//! file key and 8-byte IV using AES-CTR file encryption, POST encrypted packs
-//! to `<uploadUrl>/<offset>` and finally create the file node with `p`.
+//! [`MegaClient::upload_bytes`], [`MegaClient::upload_reader`] and
+//! [`MegaClient::upload_file`] reserve a temporary upload URL with `u`,
+//! encrypt the plaintext with a random 128-bit file key and 8-byte IV using
+//! AES-CTR file encryption, POST encrypted packs to `<uploadUrl>/<offset>`
+//! and finally create the file node with `p`.
 
 use std::path::Path;
 
 use bytes::Bytes;
 use rand::RngCore;
 use reqwest::Url;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -175,6 +177,91 @@ impl MegaClient {
         }
     }
 
+    /// Uploads exactly `size` plaintext bytes from `reader` as a new file node
+    /// named `name` under `parent`.
+    ///
+    /// Validates that `name` is non-empty, `parent` is not a file, `size` fits
+    /// MEGA's signed 64-bit file size range and a session with a master key is
+    /// present, and checks cancellation, before reading `reader` or sending
+    /// any request. Attributes carry the name only; no `c` fingerprint or
+    /// modification date is derived from a non-seekable source.
+    ///
+    /// The input is encrypted with a fresh random file key and IV and posted
+    /// incrementally as encrypted packs derived from the chunk pack sizes
+    /// (honoring [`crate::ClientOptions::chunks_pack_size`]) to
+    /// `<url>/<chunk_start>` as `application/octet-stream`. Peak buffering is
+    /// bounded by the configured pack size rather than the total upload size;
+    /// `chunks_pack_size = -1` requests a single pack for the whole input and
+    /// opts out of the bounded-memory guarantee.
+    ///
+    /// `reader` is never rewound or read again after a failed attempt. The
+    /// `u` and `p` requests use the normal API transport policy, but a
+    /// retryable pack response (`-3`, `-4`, `-5`) or a pack transport failure
+    /// is returned immediately without an upload-level retry. Any source,
+    /// cipher, pack or cancellation failure before `p` completes is returned
+    /// without sending the node-creating `p` request. The file node is created
+    /// only after the final pack supplies a completion handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidInput`] for an empty name, file parent or
+    /// out-of-range size, [`Error::NotLoggedIn`] without an active session,
+    /// [`Error::Cancelled`] when `cancel` fires, [`Error::Upload`] when the
+    /// source ends before or continues past `size` bytes, [`Error::Io`] for
+    /// reader failures, [`Error::Api`] for fatal or unretried retryable pack
+    /// codes, [`Error::Transport`] for sanitized pack transport failures, and
+    /// [`Error::UnexpectedResponse`] for malformed upload URL, pack or
+    /// create-node responses. Errors never include plaintext, keys, upload URL
+    /// or response bodies.
+    ///
+    /// ```no_run
+    /// use meganz_api_rs::{ClientOptions, MegaClient};
+    /// use tokio_util::sync::CancellationToken;
+    ///
+    /// # async fn example() -> Result<(), meganz_api_rs::Error> {
+    /// let client = MegaClient::new(ClientOptions::default())?;
+    /// let cancel = CancellationToken::new();
+    /// client
+    ///     .login("user@example.invalid", "synthetic-passphrase", &cancel)
+    ///     .await?;
+    /// let nodes = client.nodes(&cancel).await?;
+    /// let root = nodes
+    ///     .into_iter()
+    ///     .find(|node| node.parent_id().is_none())
+    ///     .ok_or_else(|| meganz_api_rs::Error::UnexpectedResponse("root not found".to_owned()))?;
+    /// let mut reader: &[u8] = b"contents";
+    /// let created = client
+    ///     .upload_reader("report.bin", &mut reader, 8, &root, &cancel)
+    ///     .await?;
+    /// let _ = created.id();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn upload_reader<R: AsyncRead + Unpin>(
+        &self,
+        name: &str,
+        reader: &mut R,
+        size: u64,
+        parent: &Node,
+        cancel: &CancellationToken,
+    ) -> Result<Node, Error> {
+        validate_upload_name(name)?;
+        validate_upload_parent(parent)?;
+        validate_upload_size(size)?;
+        let master_key = Zeroizing::new(self.master_key()?);
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let attributes = Attributes::new(name);
+        match self
+            .upload_stream_attempt(&attributes, reader, size, parent, &master_key, cancel)
+            .await
+        {
+            Ok(node) => Ok(node),
+            Err(AttemptError::Retry(error)) | Err(AttemptError::Fatal(error)) => Err(error),
+        }
+    }
+
     /// Uploads the file at `path` as a new node under `parent`.
     ///
     /// The node name is the final UTF-8 file name component of `path`; the
@@ -304,6 +391,148 @@ impl MegaClient {
             })
     }
 
+    async fn upload_stream_attempt<R: AsyncRead + Unpin>(
+        &self,
+        attributes: &Attributes,
+        reader: &mut R,
+        size: u64,
+        parent: &Node,
+        master_key: &[u8; 16],
+        cancel: &CancellationToken,
+    ) -> Result<Node, AttemptError> {
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled.into());
+        }
+
+        let request: ApiRequest = UploadUrlRequest::new(size).into();
+        let value = self.execute_with_session(&request, &[], cancel).await?;
+        let upload: UploadUrlResponse = serde_json::from_value(value)
+            .map_err(|_| Error::UnexpectedResponse("invalid upload url response".to_owned()))?;
+        if !is_valid_upload_url(&upload.url) {
+            return Err(Error::UnexpectedResponse("invalid upload url response".to_owned()).into());
+        }
+        let base_url = upload.url.trim_end_matches('/').to_owned();
+
+        let mut file_key = Zeroizing::new([0u8; 16]);
+        let mut iv = Zeroizing::new([0u8; 8]);
+        let mut rng = rand::rngs::OsRng;
+        rng.try_fill_bytes(&mut file_key[..])
+            .map_err(|_| Error::Crypto("failed to generate random material".to_owned()))?;
+        rng.try_fill_bytes(&mut iv[..])
+            .map_err(|_| Error::Crypto("failed to generate random material".to_owned()))?;
+
+        let mut cipher = FileCipher::encrypt(*file_key, *iv, size)?;
+        let positions = chunk_positions(size);
+        let pack_sizes = chunk_pack_sizes(&positions, size, self.transport.chunks_pack_size());
+        let mut read_buf = Zeroizing::new(vec![0u8; UPLOAD_BUFFER_SIZE]);
+        let mut offset: u64 = 0;
+        let mut completion_handle: Option<String> = None;
+        let last_index = pack_sizes.len().saturating_sub(1);
+
+        for (index, pack_size) in pack_sizes.iter().copied().enumerate() {
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled.into());
+            }
+            let capacity = usize::try_from(pack_size)
+                .map_err(|_| Error::Crypto("upload pack size overflow".to_owned()))?;
+            let mut pack = Vec::with_capacity(capacity);
+            let mut remaining = pack_size;
+            while remaining > 0 {
+                if cancel.is_cancelled() {
+                    return Err(Error::Cancelled.into());
+                }
+                let want = usize::try_from(remaining.min(UPLOAD_BUFFER_SIZE as u64))
+                    .map_err(|_| Error::Crypto("upload pack size overflow".to_owned()))?;
+                let read = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(Error::Cancelled.into()),
+                    result = reader.read(&mut read_buf[..want]) => result.map_err(Error::from)?,
+                };
+                if read == 0 {
+                    return Err(Error::Upload(
+                        "upload source ended before declared size".to_owned(),
+                    )
+                    .into());
+                }
+                let encrypted = cipher.update(&read_buf[..read])?;
+                pack.extend_from_slice(&encrypted);
+                remaining -= read as u64;
+            }
+
+            if index == last_index {
+                if cancel.is_cancelled() {
+                    return Err(Error::Cancelled.into());
+                }
+                let extra = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(Error::Cancelled.into()),
+                    result = reader.read(&mut read_buf[..1]) => result.map_err(Error::from)?,
+                };
+                if extra != 0 {
+                    return Err(
+                        Error::Upload("upload source exceeds declared size".to_owned()).into(),
+                    );
+                }
+                let tail = cipher.finish()?;
+                pack.extend_from_slice(&tail);
+            }
+
+            if u64::try_from(pack.len()).ok() != Some(pack_size) {
+                return Err(Error::Crypto("upload pack size mismatch".to_owned()).into());
+            }
+            let url = format!("{base_url}/{offset}");
+            let response = self
+                .transport
+                .post_raw(&url, Bytes::from(pack), cancel)
+                .await
+                .map_err(|error| match error {
+                    Error::Transport { .. } => AttemptError::Retry(error),
+                    other => AttemptError::Fatal(other),
+                })?;
+            completion_handle = match parse_pack_response(&response)? {
+                PackResponse::Empty => None,
+                PackResponse::CompletionHandle(handle) => Some(handle),
+                PackResponse::Retry(code) => return Err(AttemptError::Retry(Error::api(code))),
+            };
+            offset = offset
+                .checked_add(pack_size)
+                .ok_or_else(|| Error::Crypto("upload offset overflow".to_owned()))?;
+        }
+
+        if offset != size {
+            return Err(Error::Crypto("upload pack sizes do not cover content".to_owned()).into());
+        }
+        let completion_handle = completion_handle.ok_or_else(|| {
+            Error::UnexpectedResponse("missing upload completion handle".to_owned())
+        })?;
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled.into());
+        }
+
+        let meta_mac = Zeroizing::new(cipher.meta_mac());
+        let encrypted_attributes = Zeroizing::new(attributes.encrypt(&file_key[..])?);
+        let full_key = Zeroizing::new(build_full_key(&file_key, &iv, &meta_mac));
+        let encrypted_key = Zeroizing::new(encrypt_key(&full_key[..], master_key)?);
+        let request: ApiRequest = CreateFileRequest::new(
+            parent.id(),
+            completion_handle,
+            base64_url_encode(encrypted_attributes.as_slice()),
+            base64_url_encode(encrypted_key.as_slice()),
+        )
+        .into();
+        let value = self.execute_with_session(&request, &[], cancel).await?;
+        let response: GetNodesResponse = serde_json::from_value(value)
+            .map_err(|_| Error::UnexpectedResponse("invalid create file response".to_owned()))?;
+        let share_keys = response.share_keys(master_key);
+        response
+            .nodes
+            .iter()
+            .find_map(|raw| decode_created_node(raw, master_key, &share_keys))
+            .ok_or_else(|| {
+                Error::UnexpectedResponse("invalid create file response".to_owned()).into()
+            })
+    }
+
     async fn upload_packs(
         &self,
         base_url: &str,
@@ -372,6 +601,13 @@ fn validate_upload_parent(parent: &Node) -> Result<(), Error> {
         return Err(Error::InvalidInput(
             "parent node must not be a file".to_owned(),
         ));
+    }
+    Ok(())
+}
+
+fn validate_upload_size(size: u64) -> Result<(), Error> {
+    if size > i64::MAX as u64 {
+        return Err(Error::InvalidInput("upload size is too large".to_owned()));
     }
     Ok(())
 }
@@ -453,14 +689,17 @@ fn decode_created_node(
 mod tests {
     use super::*;
     use std::future::Future;
+    use std::io;
     use std::net::SocketAddr;
     use std::path::PathBuf;
     use std::pin::Pin;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::task::{Context, Poll};
     use std::time::{Duration, Instant, UNIX_EPOCH};
 
     use serde_json::{json, Value};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, ReadBuf};
     use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::oneshot;
     use tokio::task::JoinHandle;
@@ -535,6 +774,55 @@ mod tests {
             file_attributes: Vec::new(),
             keys: None,
         })
+    }
+
+    struct ScriptedReader {
+        data: Vec<u8>,
+        pos: usize,
+        fail_at: Option<usize>,
+        reads: usize,
+    }
+
+    impl ScriptedReader {
+        fn new(data: &[u8]) -> Self {
+            Self {
+                data: data.to_vec(),
+                pos: 0,
+                fail_at: None,
+                reads: 0,
+            }
+        }
+
+        fn failing_after(data: &[u8], fail_at: usize) -> Self {
+            Self {
+                fail_at: Some(fail_at),
+                ..Self::new(data)
+            }
+        }
+    }
+
+    impl AsyncRead for ScriptedReader {
+        fn poll_read(
+            self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            let this = self.get_mut();
+            this.reads += 1;
+            if this.fail_at.is_some_and(|limit| this.pos >= limit) {
+                return Poll::Ready(Err(io::Error::other("synthetic read failure")));
+            }
+            let end = this
+                .fail_at
+                .map_or(this.data.len(), |limit| limit.min(this.data.len()));
+            if this.pos >= end {
+                return Poll::Ready(Ok(()));
+            }
+            let count = buf.remaining().min(end - this.pos);
+            buf.put_slice(&this.data[this.pos..this.pos + count]);
+            this.pos += count;
+            Poll::Ready(Ok(()))
+        }
     }
 
     #[derive(Clone, Copy)]
@@ -1648,5 +1936,590 @@ mod tests {
         );
         assert_eq!(client.transport.upload_retry_delay(3), None);
         assert!(server.requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn upload_reader_streams_multiple_packs_without_fingerprint() {
+        let plain = synthetic_plaintext(300_000);
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/reader"),
+            text_responder(""),
+            text_responder(handle.clone()),
+            create_node_responder("FILE1001", plain.len() as i64, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let node = client
+            .upload_reader(
+                "stream.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect("reader upload succeeds");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[0].method, "POST");
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[0].query_param("sid"), Some(RESTORED_SID));
+        assert_eq!(
+            requests[0].json_body(),
+            json!([{"a": "u", "s": plain.len() as i64}])
+        );
+        assert_eq!(requests[1].method, "POST");
+        assert_eq!(requests[1].path, "/upload/reader/0");
+        assert!(requests[1].query.is_empty());
+        assert_eq!(
+            requests[1].header("content-type"),
+            Some("application/octet-stream")
+        );
+        assert_eq!(requests[1].body.len(), 131_072);
+        assert_eq!(requests[2].path, "/upload/reader/131072");
+        assert_eq!(requests[2].body.len(), 168_928);
+        assert_eq!(requests[3].path, "/cs");
+        assert_eq!(requests[3].query_param("sid"), Some(RESTORED_SID));
+
+        let create_body = requests[3].json_body();
+        assert_eq!(create_body[0]["a"], "p");
+        assert_eq!(create_body[0]["t"], PARENT_ID);
+        assert_eq!(create_body[0]["n"][0]["h"], handle.as_str());
+        let (file_key, iv, meta_mac, attributes) = decrypt_create_node(&create_body);
+        assert_eq!(attributes, Attributes::new("stream.bin"));
+        assert!(attributes.fingerprint.is_none());
+
+        let mut ciphertext = Vec::new();
+        ciphertext.extend_from_slice(&requests[1].body);
+        ciphertext.extend_from_slice(&requests[2].body);
+        assert_eq!(ciphertext.len(), plain.len());
+        assert_ne!(ciphertext, plain);
+        assert_eq!(
+            decrypt_ciphertext(&ciphertext, file_key, iv, meta_mac),
+            plain
+        );
+        assert_eq!(node.id(), "FILE1001");
+        assert_eq!(node.node_type(), NodeType::File);
+        assert_eq!(node.parent_id(), Some(PARENT_ID));
+        assert_eq!(node.name(), Some("stream.bin"));
+        assert_eq!(node.size(), plain.len() as i64);
+        assert_eq!(node.modification_date(), None);
+        assert_eq!(node.fingerprint(), None);
+        assert_eq!(node.key(), Some(&file_key));
+        assert_eq!(node.iv(), Some(&iv));
+        assert_eq!(node.meta_mac(), Some(&meta_mac));
+        assert!(reader.pos >= plain.len());
+    }
+
+    #[tokio::test]
+    async fn upload_reader_uses_default_pack_size_for_multiple_packs() {
+        let plain = synthetic_plaintext(2_500_000);
+        let handle = completion_handle();
+        let default_pack_size = ClientOptions::default().chunks_pack_size;
+        let pack_sizes = chunk_pack_sizes(
+            &chunk_positions(plain.len() as u64),
+            plain.len() as u64,
+            default_pack_size,
+        );
+        assert!(pack_sizes.len() > 1);
+        let mut responders: Vec<TestResponder> =
+            vec![upload_url_responder("/upload/default-packs")];
+        for index in 0..pack_sizes.len() {
+            if index + 1 == pack_sizes.len() {
+                responders.push(text_responder(handle.clone()));
+            } else {
+                responders.push(text_responder(""));
+            }
+        }
+        responders.push(create_node_responder(
+            "FILE1002",
+            plain.len() as i64,
+            1_700_000_000,
+        ));
+        let server = MockServer::start(responders).await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let node = client
+            .upload_reader(
+                "default.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect("default pack upload succeeds");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), pack_sizes.len() + 2);
+        let mut offset = 0u64;
+        let mut ciphertext = Vec::new();
+        for (index, pack_size) in pack_sizes.iter().copied().enumerate() {
+            let request = &requests[index + 1];
+            assert_eq!(request.path, format!("/upload/default-packs/{offset}"));
+            assert_eq!(request.body.len() as u64, pack_size);
+            ciphertext.extend_from_slice(&request.body);
+            offset += pack_size;
+        }
+        assert_eq!(offset, plain.len() as u64);
+        let create_body = requests[pack_sizes.len() + 1].json_body();
+        let (file_key, iv, meta_mac, attributes) = decrypt_create_node(&create_body);
+        assert_eq!(attributes, Attributes::new("default.bin"));
+        assert_eq!(
+            decrypt_ciphertext(&ciphertext, file_key, iv, meta_mac),
+            plain
+        );
+        assert_eq!(node.id(), "FILE1002");
+        assert_eq!(node.name(), Some("default.bin"));
+    }
+
+    #[tokio::test]
+    async fn upload_reader_empty_input_sends_one_empty_pack() {
+        let handle = completion_handle();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/empty-reader"),
+            text_responder(handle.clone()),
+            create_node_responder("FILE1003", 0, 1_700_000_000),
+        ])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&[]);
+
+        let node = client
+            .upload_reader("empty-reader.bin", &mut reader, 0, &parent, &cancel)
+            .await
+            .expect("empty reader upload succeeds");
+
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[0].json_body(), json!([{"a": "u", "s": 0}]));
+        assert_eq!(requests[1].path, "/upload/empty-reader/0");
+        assert_eq!(
+            requests[1].header("content-type"),
+            Some("application/octet-stream")
+        );
+        assert!(requests[1].body.is_empty());
+        let create_body = requests[2].json_body();
+        assert_eq!(create_body[0]["n"][0]["h"], handle.as_str());
+        let (file_key, iv, meta_mac, attributes) = decrypt_create_node(&create_body);
+        assert_eq!(attributes, Attributes::new("empty-reader.bin"));
+        assert_eq!(meta_mac, [0u8; 8]);
+        assert!(decrypt_ciphertext(&[], file_key, iv, meta_mac).is_empty());
+        assert_eq!(node.id(), "FILE1003");
+        assert_eq!(node.name(), Some("empty-reader.bin"));
+        assert_eq!(node.size(), 0);
+        assert_eq!(node.modification_date(), None);
+        assert_eq!(node.fingerprint(), None);
+    }
+
+    #[tokio::test]
+    async fn upload_reader_rejects_short_source_without_create() {
+        let plain = synthetic_plaintext(90);
+        let server = MockServer::start(vec![upload_url_responder("/upload/short")]).await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let error = client
+            .upload_reader("short.bin", &mut reader, 100, &parent, &cancel)
+            .await
+            .expect_err("short source");
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source ended before declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[0].json_body(), json!([{"a": "u", "s": 100}]));
+    }
+
+    #[tokio::test]
+    async fn upload_reader_rejects_long_source_without_create() {
+        let plain = synthetic_plaintext(101);
+        let server = MockServer::start(vec![upload_url_responder("/upload/long")]).await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let error = client
+            .upload_reader("long.bin", &mut reader, 100, &parent, &cancel)
+            .await
+            .expect_err("long source");
+        match error {
+            Error::Upload(message) => {
+                assert_eq!(message, "upload source exceeds declared size");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[0].json_body(), json!([{"a": "u", "s": 100}]));
+    }
+
+    #[tokio::test]
+    async fn upload_reader_posts_first_pack_before_later_read_error() {
+        let plain = synthetic_plaintext(200_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/read-error"),
+            text_responder(""),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::failing_after(&plain, 150_000);
+
+        let error = client
+            .upload_reader(
+                "read-error.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect_err("reader I/O failure");
+        match error {
+            Error::Io(error) => assert_eq!(error.kind(), io::ErrorKind::Other),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[1].path, "/upload/read-error/0");
+        assert_eq!(requests[1].body.len(), 131_072);
+    }
+
+    #[tokio::test]
+    async fn upload_reader_mid_stream_cancellation_sends_no_create() {
+        let plain = synthetic_plaintext(300_000);
+        let cancel = CancellationToken::new();
+        let cancel_in_responder = cancel.clone();
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/cancel-reader"),
+            Box::new(move |_request, mut stream| {
+                Box::pin(async move {
+                    cancel_in_responder.cancel();
+                    let _ = stream.write_all(&http_text_response("")).await;
+                    let _ = stream.flush().await;
+                    let _ = stream.shutdown().await;
+                })
+            }),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                chunks_pack_size: 1,
+                ..Default::default()
+            },
+        );
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let error = client
+            .upload_reader(
+                "cancel-reader.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect_err("cancelled reader upload");
+        assert!(matches!(error, Error::Cancelled));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[1].path, "/upload/cancel-reader/0");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_retryable_pack_codes_are_not_retried() {
+        let plain = synthetic_plaintext(1_000);
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        for code in [-3i32, -4, -5] {
+            let server = MockServer::start(vec![
+                upload_url_responder("/upload/retry-reader"),
+                text_responder(code.to_string()),
+            ])
+            .await;
+            let client = restored_client(
+                &server,
+                UploadTestOptions {
+                    max_attempts: 3,
+                    retry_delay_ms: 0,
+                    ..Default::default()
+                },
+            );
+            let mut reader = ScriptedReader::new(&plain);
+
+            let error = client
+                .upload_reader(
+                    "retry-reader.bin",
+                    &mut reader,
+                    plain.len() as u64,
+                    &parent,
+                    &cancel,
+                )
+                .await
+                .expect_err("retryable pack code");
+            assert_eq!(error.api_code(), Some(code));
+            let requests = server.requests().await;
+            assert_eq!(requests.len(), 2, "pack code {code}");
+            assert_eq!(requests[0].path, "/cs");
+            assert_eq!(
+                requests[0].json_body(),
+                json!([{"a": "u", "s": plain.len() as i64}])
+            );
+            assert_eq!(requests[1].path, "/upload/retry-reader/0");
+        }
+    }
+
+    #[tokio::test]
+    async fn upload_reader_pack_transport_failure_is_not_retried() {
+        let (addr, captured, stop_tx, handle) = start_abort_upload_server().await;
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("test HTTP client");
+        let options = ClientOptions {
+            application_key: "test-app-key".to_owned(),
+            api_base_url: format!("http://{addr}/cs"),
+            max_attempts: 3,
+            retry_delay_ms: 0,
+            ..ClientOptions::default()
+        };
+        let transport = HttpTransport::with_client(options, http).expect("test transport");
+        let client = MegaClient::with_transport(transport);
+        client
+            .login_with_token(&LogonSessionToken::new(RESTORED_SID, MASTER_KEY))
+            .expect("restore synthetic session");
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let plain = synthetic_plaintext(1_000);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let error = client
+            .upload_reader(
+                "abort.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect_err("pack transport failure");
+        assert!(matches!(error, Error::Transport { .. }));
+
+        let _ = stop_tx.send(());
+        handle.await.expect("abort server task");
+        let requests = captured.lock().expect("captured lock");
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(
+            requests[0].json_body(),
+            json!([{"a": "u", "s": plain.len() as i64}])
+        );
+        assert_eq!(requests[1].path, "/upload/abort/0");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_fatal_pack_code_is_not_retried() {
+        let plain = synthetic_plaintext(1_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/fatal-reader"),
+            text_responder("-8"),
+        ])
+        .await;
+        let client = restored_client(
+            &server,
+            UploadTestOptions {
+                max_attempts: 3,
+                ..Default::default()
+            },
+        );
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let error = client
+            .upload_reader(
+                "fatal-reader.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect_err("fatal pack code");
+        assert_eq!(error.api_code(), Some(-8));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[1].path, "/upload/fatal-reader/0");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_malformed_pack_response_does_not_create_node() {
+        let plain = synthetic_plaintext(1_000);
+        let server = MockServer::start(vec![
+            upload_url_responder("/upload/bad-reader"),
+            text_responder("sensitive-server-payload-value"),
+        ])
+        .await;
+        let client = restored_client(&server, UploadTestOptions::default());
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let mut reader = ScriptedReader::new(&plain);
+
+        let error = client
+            .upload_reader(
+                "bad-reader.bin",
+                &mut reader,
+                plain.len() as u64,
+                &parent,
+                &cancel,
+            )
+            .await
+            .expect_err("malformed pack response");
+        match &error {
+            Error::UnexpectedResponse(message) => {
+                assert_eq!(message, "invalid upload response");
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(!error.to_string().contains("sensitive"));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/cs");
+        assert_eq!(requests[1].path, "/upload/bad-reader/0");
+    }
+
+    #[tokio::test]
+    async fn upload_reader_validates_before_read_or_request() {
+        let server = MockServer::start(Vec::new()).await;
+        let cancel = CancellationToken::new();
+        let parent = directory_node(PARENT_ID);
+        let file_parent = file_node("FILE1099");
+
+        let logged_out = server.client_with(UploadTestOptions::default());
+        let mut reader = ScriptedReader::new(b"data");
+        let error = logged_out
+            .upload_reader("a.bin", &mut reader, 4, &parent, &cancel)
+            .await
+            .expect_err("logged out reader upload");
+        assert!(matches!(error, Error::NotLoggedIn));
+        assert_eq!(reader.reads, 0);
+
+        let client = restored_client(&server, UploadTestOptions::default());
+        let mut reader = ScriptedReader::new(b"data");
+        let error = client
+            .upload_reader("", &mut reader, 4, &parent, &cancel)
+            .await
+            .expect_err("empty name");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert_eq!(reader.reads, 0);
+
+        let mut reader = ScriptedReader::new(b"data");
+        let error = client
+            .upload_reader("a.bin", &mut reader, 4, &file_parent, &cancel)
+            .await
+            .expect_err("file parent");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert_eq!(reader.reads, 0);
+
+        let mut reader = ScriptedReader::new(b"data");
+        let error = client
+            .upload_reader("a.bin", &mut reader, u64::MAX, &parent, &cancel)
+            .await
+            .expect_err("oversized declared size");
+        assert!(matches!(error, Error::InvalidInput(_)));
+        assert_eq!(reader.reads, 0);
+
+        cancel.cancel();
+        let mut reader = ScriptedReader::new(b"data");
+        let error = client
+            .upload_reader("a.bin", &mut reader, 4, &parent, &cancel)
+            .await
+            .expect_err("pre-cancelled reader upload");
+        assert!(matches!(error, Error::Cancelled));
+        assert_eq!(reader.reads, 0);
+
+        assert!(server.requests().await.is_empty());
+    }
+
+    async fn start_abort_upload_server() -> (
+        SocketAddr,
+        Arc<Mutex<Vec<CapturedRequest>>>,
+        oneshot::Sender<()>,
+        JoinHandle<()>,
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("loopback address");
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let captured_in = Arc::clone(&captured);
+        let (stop_tx, mut stop_rx) = oneshot::channel::<()>();
+        let handle = tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = tokio::select! {
+                    _ = &mut stop_rx => break,
+                    accepted = listener.accept() => match accepted {
+                        Ok(pair) => pair,
+                        Err(_) => break,
+                    },
+                };
+                let request = read_request(&mut stream).await;
+                let index = {
+                    let mut guard = captured_in.lock().expect("captured lock");
+                    let index = guard.len();
+                    guard.push(request);
+                    index
+                };
+                if index == 0 {
+                    let local = stream.local_addr().expect("local address");
+                    let body = json!([{ "p": format!("http://{local}/upload/abort") }]).to_string();
+                    let _ = stream.write_all(&http_json(&body)).await;
+                    let _ = stream.flush().await;
+                    let _ = stream.shutdown().await;
+                } else {
+                    drop(stream);
+                }
+            }
+        });
+        (addr, captured, stop_tx, handle)
     }
 }

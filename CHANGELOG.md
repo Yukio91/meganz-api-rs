@@ -3,6 +3,15 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.1.1 - 2026-12-30
+
+### Added
+
+- Additive `MegaClient::upload_reader` streams encrypted packs from a
+  non-seekable `tokio::io::AsyncRead + Unpin` source with a caller-declared
+  exact size, bounded buffering by `chunks_pack_size`, name-only attributes
+  and no upload-level retry after pack failures (D-016).
+
 ## 0.1.0 - 2026-12-29
 
 First minor release, consolidating all `0.0.1`-`0.0.20` work.
