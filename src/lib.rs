@@ -19,9 +19,14 @@
 //!
 //! The crate covers prelogin v1/v2 authentication with optional MFA one-time
 //! codes, anonymous sessions, account and session queries, node management,
-//! public link export and resolution, chunked uploads, streaming and atomic
-//! downloads, and file attribute downloads. See the repository README and
-//! `docs/USAGE.md` for the feature overview, usage guide and security notes.
+//! public link export and resolution, bounded-memory file uploads and
+//! non-seekable `AsyncRead` streaming uploads, streaming and atomic downloads,
+//! inline plaintext [`TransferProgress`] reporting on additive `_with_progress`
+//! transfer methods, and file attribute downloads (D-016). See the repository
+//! README and `docs/USAGE.md` for the feature overview, usage guide and
+//! security notes.
+//!
+//! The crate requires Rust 1.88 or newer (D-017).
 //!
 //! # Example
 //!
