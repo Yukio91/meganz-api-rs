@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.1.2 - 2026-12-30
+
+### Changed
+
+- `MegaClient::upload_file` now streams seekable file contents through the
+  bounded-memory pack engine instead of reading the whole file into memory;
+  fingerprints use seeked samples, whole-upload retries reopen at byte 0 with
+  fresh keys under the same attributes, and length mismatches or I/O failures
+  never create a file node (D-016).
+
 ## 0.1.1 - 2026-12-30
 
 ### Added
