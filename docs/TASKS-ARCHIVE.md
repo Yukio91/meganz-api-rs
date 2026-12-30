@@ -857,3 +857,35 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     and points to D-016 and D-017; no claim contradicts D-016 or the code.
 - **Notes:** keep README concise; the 0.2.0 release wording is finalized in
   T-131. Examples show `Result`-based errors without hard-coded secrets.
+
+### T-131 - 0.2.0 release readiness
+
+- **Status:** done. Canon: commit `efff4b5` prepares 0.2.0 (version `0.2.0`
+  in `Cargo.toml`/`Cargo.lock`, consolidated changelog, README/USAGE 0.2.0
+  wording and owner-only handoff, M6 marked done); 402 tests passed; fmt,
+  examples check, locked tests, rustdoc `-D warnings`, clippy `-D warnings`,
+  `cargo package --list` and offline package build passed; gate
+  `GATE PASSED`.
+- **Milestone:** M6.
+- **Blocker:** T-124..T-130.
+- **Scope:** `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`,
+  `docs/USAGE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md` only if an accepted
+  decision needs a status note, board bookkeeping. Version becomes 0.2.0;
+  tagging and publishing stay owner-only.
+- **Acceptance:**
+  - `Cargo.toml` and the root package entry in `Cargo.lock` are 0.2.0.
+  - `CHANGELOG.md` has a Keep a Changelog `## 0.2.0` section dated on release
+    preparation that consolidates the 0.1.1-0.1.5 changes and keeps 0.1.0
+    history; no unbumped in-flight section remains above it.
+  - README, `docs/USAGE.md`, rustdoc, examples and package metadata agree on
+    version 0.2.0 and the verified MSRV; release handoff lists owner-only
+    steps for merging, tagging `v0.2.0`, `cargo publish` and post-publish
+    verification with no credentials in the repository.
+  - `docs/ROADMAP.md` marks M6 complete and its exit criteria met; all M6
+    tasks are archived; gate prints `GATE PASSED`; `cargo test --locked
+    --all-features`, `cargo doc --no-deps --all-features` with warnings
+    denied, `cargo package --list` and the offline `cargo package` build check
+    pass.
+- **Notes:** no new features in this task. If any M6 exit criterion is unmet,
+  stop and report instead of declaring readiness. Owner pushes, tags and
+  publishes after local landing.
