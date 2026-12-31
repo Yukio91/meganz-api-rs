@@ -13,7 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M6 are complete and archived (no task in flight).
+> **Gate:** M0-M6 are complete and archived. M7 (T-132) is sliced below as
+> planned post-0.2.0 cleanup; no task is in flight.
 
 ## Board
 
@@ -52,6 +53,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
+| T-132 | M7 | Remove stale dead_code allowances and archived-task comments | planned | - |
 
 ## M0 task details
 
@@ -87,3 +89,39 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 T-124, T-125, T-126, T-127, T-128, T-129, T-130 and T-131 are completed and
 archived in `docs/TASKS-ARCHIVE.md`.
+
+## M7 - Post-0.2.0 cleanup
+
+### T-132 - Remove stale dead_code allowances and archived-task comments
+
+- **Status:** planned (branch: -).
+- **Milestone:** M7.
+- **Blocker:** -.
+- **Scope:** `src/lib.rs`, `src/client/keys.rs`, `src/client/links.rs`,
+  `src/client/mod.rs`, `src/client/nodes.rs`, `src/model/node.rs` (plus other
+  `src/` files only if they carry the same stale `#[allow(dead_code)]` pattern
+  or become unused when these are removed). No public API, wire-format or
+  runtime behavior changes. No version bump or changelog entry unless the
+  supervisor assigns one before work starts.
+- **Acceptance:**
+  - Every remaining `#[allow(dead_code)]` or
+    `#[allow(dead_code, unused_imports)]` in `src/` is either removed or kept
+    with a current, task-id-free justification; no allowance comment
+    references archived tasks such as T-108, T-109, T-113 or T-114.
+  - Allowances on items already used in non-test builds (for example
+    `MAX_UPDATE_ATTEMPTS`, `KeysSnapshot`, `FetchedKeys`,
+    `fetch_keys_attribute`, `keys_update`, `master_key`, `from_parts`,
+    `parse_key_entries`, `parse_file_attributes`, `decode_node`) are removed;
+    any genuinely unused private helper is deleted, or kept only with a
+    concrete current reason if removal would change a required crate contract.
+  - Library code still has no `unsafe`, `unwrap`, `expect`, `panic!`,
+    `todo!`, `unimplemented!`, `dbg!` or `println!` additions, no test is
+    weakened, and no new broad allow is introduced to silence a warning.
+  - `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features
+    -- -D warnings`, `cargo test --all-features`,
+    `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features` and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Low-priority hygiene follow-up from the 0.2.0 review; not a
+  correctness, security or release blocker. Check each site against non-test
+  usage before removing an allowance, and do not delete public exports or
+  compatibility behavior.

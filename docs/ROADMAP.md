@@ -93,6 +93,18 @@ in CI; examples compile; README and `docs/USAGE.md` describe 0.2.0;
 All M6 tasks T-124..T-131 are complete and archived, and the exit criteria
 are met; tagging and publishing remain owner actions.
 
+## M7 - Post-0.2.0 cleanup (planned)
+
+Small non-behavioral maintenance after 0.2.0: remove stale
+`#[allow(dead_code)]` suppressions and archived-task comments, and delete or
+justify any unused private code they masked. Tasks: T-132.
+
+**Exit criteria:** no `#[allow(dead_code)]` attribute references an archived
+task or suppresses code that is actually used; genuinely unused private items
+are removed or kept with a current task-id-free reason; public API, wire
+formats and runtime behavior are unchanged; fmt, clippy, tests, rustdoc and
+the gate print `GATE PASSED`.
+
 ## Downstream: MegaAccountChecker (separate repository)
 
 Not part of this board and not built from this crate. Planned slices for the
