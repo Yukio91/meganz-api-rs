@@ -137,16 +137,12 @@ impl FileAttribute {
 }
 
 /// Map of node handles to raw 16-byte share keys.
-// Reserved for node queries and link decoding (T-109+).
-#[allow(dead_code)]
 pub(crate) type ShareKeyMap = BTreeMap<String, [u8; 16]>;
 
 /// Crate-private wire fields needed to decode one node.
 ///
 /// The protocol layer owns the JSON DTOs; the client maps their raw fields
 /// into this input and calls [`decode_node`].
-// Reserved for node queries and link decoding (T-109+).
-#[allow(dead_code)]
 pub(crate) struct NodeInput<'a> {
     pub(crate) id: &'a str,
     pub(crate) node_type: i64,
@@ -170,8 +166,6 @@ pub(crate) struct NodeKeys {
 }
 
 impl NodeKeys {
-    // Reserved for node decoding in node queries and link resolution (T-109+).
-    #[allow(dead_code)]
     pub(crate) fn new(
         key: [u8; 16],
         full_key: Vec<u8>,
@@ -206,8 +200,6 @@ impl Drop for NodeKeys {
 }
 
 /// Raw components used to construct a [`Node`].
-// Reserved for node queries and link resolution (T-109+).
-#[allow(dead_code)]
 pub(crate) struct NodeParts {
     pub(crate) id: String,
     pub(crate) node_type: NodeType,
@@ -242,8 +234,6 @@ pub struct Node {
 }
 
 impl Node {
-    // Reserved for node queries and link resolution (T-109+).
-    #[allow(dead_code)]
     pub(crate) fn from_parts(parts: NodeParts) -> Self {
         Self {
             id: parts.id,
@@ -317,38 +307,28 @@ impl Node {
 
     /// Returns the 16-byte node key: the file key for files or the directory
     /// key for directories.
-    // Reserved for node content, file attribute and link operations.
-    #[allow(dead_code)]
     pub(crate) fn key(&self) -> Option<&[u8; 16]> {
         self.keys.as_ref().map(|keys| &keys.key)
     }
 
     /// Returns the decrypted full key (32 bytes for files, 16 bytes for
     /// directories).
-    // Reserved for node content, file attribute and link operations.
-    #[allow(dead_code)]
     pub(crate) fn full_key(&self) -> Option<&[u8]> {
         self.keys.as_ref().map(|keys| keys.full_key.as_slice())
     }
 
     /// Returns the 8-byte file IV, if this is a file node.
-    // Reserved for node content and link operations.
-    #[allow(dead_code)]
     pub(crate) fn iv(&self) -> Option<&[u8; 8]> {
         self.keys.as_ref().and_then(|keys| keys.iv.as_ref())
     }
 
     /// Returns the 8-byte file MetaMac, if this is a file node.
-    // Reserved for node content and link operations.
-    #[allow(dead_code)]
     pub(crate) fn meta_mac(&self) -> Option<&[u8; 8]> {
         self.keys.as_ref().and_then(|keys| keys.meta_mac.as_ref())
     }
 
     /// Returns the 16-byte share key used as work key when the node was
     /// decoded through a share key, if any.
-    // Reserved for share and link operations.
-    #[allow(dead_code)]
     pub(crate) fn shared_key(&self) -> Option<&[u8; 16]> {
         self.keys.as_ref().and_then(|keys| keys.shared_key.as_ref())
     }
@@ -399,8 +379,6 @@ impl Drop for Node {
 /// Returns `None` when the node is unsupported: unknown type, no valid key
 /// entry, invalid key length or decryption, or missing/undecodable attributes.
 /// Never panics.
-// Reserved for node queries and link resolution (T-109+).
-#[allow(dead_code)]
 pub(crate) fn decode_node(
     input: &NodeInput<'_>,
     master_key: &[u8; 16],
@@ -482,13 +460,11 @@ pub(crate) fn decode_node(
     }))
 }
 
-#[allow(dead_code)]
 struct KeyEntry<'a> {
     handle: &'a str,
     encrypted: Zeroizing<Vec<u8>>,
 }
 
-#[allow(dead_code)]
 fn parse_key_entries(serialized: &str) -> Vec<KeyEntry<'_>> {
     let mut entries = Vec::new();
     for segment in serialized.split('/') {
@@ -512,7 +488,6 @@ fn parse_key_entries(serialized: &str) -> Vec<KeyEntry<'_>> {
     entries
 }
 
-#[allow(dead_code)]
 fn parse_file_attributes(serialized: Option<&str>) -> Vec<FileAttribute> {
     let Some(serialized) = serialized else {
         return Vec::new();

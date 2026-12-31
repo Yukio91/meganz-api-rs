@@ -30,6 +30,7 @@ impl GetDownloadLinkRequest {
     }
 
     /// Returns the target file node handle (`n`).
+    #[cfg(test)]
     pub fn node_id(&self) -> &str {
         &self.node_id
     }
@@ -65,6 +66,7 @@ impl GetDownloadUrlRequest {
     }
 
     /// Returns the public file handle (`p`).
+    #[cfg(test)]
     pub fn public_id(&self) -> &str {
         &self.public_id
     }
@@ -141,11 +143,13 @@ impl ShareData {
     }
 
     /// Returns the number of items in the share data.
+    #[cfg(test)]
     pub fn item_count(&self) -> usize {
         self.items.len()
     }
 
     /// Returns the shared root node id.
+    #[cfg(test)]
     pub fn root_id(&self) -> &str {
         &self.root_id
     }
@@ -261,21 +265,25 @@ impl ShareNodeRequest {
     }
 
     /// Returns the target node id (`n`).
+    #[cfg(test)]
     pub fn node_id(&self) -> &str {
         &self.node_id
     }
 
     /// Returns the encrypted handle auth (`ha`).
+    #[cfg(test)]
     pub fn handle_auth(&self) -> &str {
         &self.handle_auth
     }
 
     /// Returns the encrypted shared key (`ok`).
+    #[cfg(test)]
     pub fn shared_key(&self) -> &str {
         &self.shared_key
     }
 
     /// Returns the attached share data (`cr`), if any.
+    #[cfg(test)]
     pub fn share_data(&self) -> Option<&ShareData> {
         self.share_data.as_ref()
     }

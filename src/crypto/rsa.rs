@@ -18,6 +18,7 @@ pub struct RsaPrivateKey {
     /// Private exponent `d`.
     pub d: BigUint,
     /// CRT coefficient `u`.
+    #[cfg(test)]
     pub u: BigUint,
 }
 
@@ -48,12 +49,15 @@ impl RsaPrivateKey {
         let (p, rest) = read_mpi(data)?;
         let (q, rest) = read_mpi(rest)?;
         let (d, rest) = read_mpi(rest)?;
-        let (u, _) = read_mpi(rest)?;
+        // Parse the fourth MPI even though decryption does not use `u`, so
+        // malformed private keys still fail and tests can assert its value.
+        let (_u, _) = read_mpi(rest)?;
         Ok(Self {
             p: BigUint::from_bytes_be(p),
             q: BigUint::from_bytes_be(q),
             d: BigUint::from_bytes_be(d),
-            u: BigUint::from_bytes_be(u),
+            #[cfg(test)]
+            u: BigUint::from_bytes_be(_u),
         })
     }
 

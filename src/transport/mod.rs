@@ -8,9 +8,6 @@ pub mod hashcash;
 pub mod http;
 pub mod retry;
 
-pub use hashcash::{threshold, HashcashChallenge};
 pub(crate) use http::DownloadStream;
 pub use http::HttpTransport;
-pub use retry::{
-    classify_api_code, classify_http, classify_upload_api_code, HttpOutcome, RetryDecision,
-};
+pub use retry::{classify_upload_api_code, RetryDecision};

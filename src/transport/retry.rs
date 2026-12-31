@@ -21,6 +21,7 @@ pub enum RetryDecision {
 /// [`RetryDecision::Retry`], `-27` is [`RetryDecision::Hashcash`] and every
 /// other nonzero code (including `-4` and `-5`) is
 /// [`RetryDecision::Fatal`].
+#[cfg(test)]
 pub fn classify_api_code(code: i32) -> RetryDecision {
     match code {
         api_code::OK => RetryDecision::Success,
@@ -34,7 +35,7 @@ pub fn classify_api_code(code: i32) -> RetryDecision {
 ///
 /// Upload retries additionally treat `-4` (rate limit) and `-5` (permanent
 /// request failure) as retryable, matching the reference client. Standard API
-/// callers must use [`classify_api_code`], where those codes are fatal.
+/// callers must use `classify_api_code`, where those codes are fatal.
 pub fn classify_upload_api_code(code: i32) -> RetryDecision {
     match code {
         api_code::OK => RetryDecision::Success,

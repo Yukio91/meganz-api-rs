@@ -116,8 +116,6 @@ impl MegaClient {
     }
 
     /// Returns the cached trash root node, if a node list has been fetched.
-    // Reserved for trash moves in T-111.
-    #[allow(dead_code)]
     pub(crate) fn cached_trash_node(&self) -> Option<Node> {
         self.nodes_lock().trash.clone()
     }
