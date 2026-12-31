@@ -889,3 +889,40 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** no new features in this task. If any M6 exit criterion is unmet,
   stop and report instead of declaring readiness. Owner pushes, tags and
   publishes after local landing.
+
+### T-132 - Remove stale dead_code allowances and archived-task comments
+
+- **Status:** done. Canon: commit `6be69a6` removes 30 stale
+  `#[allow(dead_code)]` allowances and archived-task comments, drops unused
+  internal re-exports and gates test-only accessors with `#[cfg(test)]`;
+  402 tests pass; gate `GATE PASSED`.
+- **Milestone:** M7.
+- **Blocker:** -.
+- **Scope:** `src/lib.rs`, `src/client/keys.rs`, `src/client/links.rs`,
+  `src/client/mod.rs`, `src/client/nodes.rs`, `src/model/node.rs` (plus other
+  `src/` files only if they carry the same stale `#[allow(dead_code)]` pattern
+  or become unused when these are removed). No public API, wire-format or
+  runtime behavior changes. No version bump or changelog entry unless the
+  supervisor assigns one before work starts.
+- **Acceptance:**
+  - Every remaining `#[allow(dead_code)]` or
+    `#[allow(dead_code, unused_imports)]` in `src/` is either removed or kept
+    with a current, task-id-free justification; no allowance comment
+    references archived tasks such as T-108, T-109, T-113 or T-114.
+  - Allowances on items already used in non-test builds (for example
+    `MAX_UPDATE_ATTEMPTS`, `KeysSnapshot`, `FetchedKeys`,
+    `fetch_keys_attribute`, `keys_update`, `master_key`, `from_parts`,
+    `parse_key_entries`, `parse_file_attributes`, `decode_node`) are removed;
+    any genuinely unused private helper is deleted, or kept only with a
+    concrete current reason if removal would change a required crate contract.
+  - Library code still has no `unsafe`, `unwrap`, `expect`, `panic!`,
+    `todo!`, `unimplemented!`, `dbg!` or `println!` additions, no test is
+    weakened, and no new broad allow is introduced to silence a warning.
+  - `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features
+    -- -D warnings`, `cargo test --all-features`,
+    `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features` and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Low-priority hygiene follow-up from the 0.2.0 review; not a
+  correctness, security or release blocker. Check each site against non-test
+  usage before removing an allowance, and do not delete public exports or
+  compatibility behavior.
