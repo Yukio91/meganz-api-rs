@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M6 are complete and archived. M7 (T-132) is sliced below as
-> planned post-0.2.0 cleanup; no task is in flight.
+> **Gate:** M0-M6 are complete and archived. M7 (T-132) is in progress on
+> feat/dead-code-cleanup.
 
 ## Board
 
@@ -53,7 +53,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
-| T-132 | M7 | Remove stale dead_code allowances and archived-task comments | planned | - |
+| T-132 | M7 | Remove stale dead_code allowances and archived-task comments | in-progress | - |
 
 ## M0 task details
 
@@ -94,7 +94,7 @@ archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-132 - Remove stale dead_code allowances and archived-task comments
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/dead-code-cleanup).
 - **Milestone:** M7.
 - **Blocker:** -.
 - **Scope:** `src/lib.rs`, `src/client/keys.rs`, `src/client/links.rs`,
