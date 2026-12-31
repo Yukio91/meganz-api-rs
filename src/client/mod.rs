@@ -49,8 +49,7 @@ pub struct MegaClient {
     session: Mutex<session::SessionState>,
     keys: Mutex<keys::KeysCache>,
     nodes: Mutex<nodes::NodeCache>,
-    // Serializes ^!keys updates; consumed by T-113.
-    #[allow(dead_code)]
+    // Serializes ^!keys updates.
     keys_update: AsyncMutex<()>,
     lifecycle: AsyncMutex<()>,
 }
@@ -169,8 +168,6 @@ impl MegaClient {
 
     /// Returns a copy of the active master key, used by higher-level
     /// cryptographic operations. The caller must zeroize the copy.
-    // Reserved for account, node and cryptographic operations in later tasks.
-    #[allow(dead_code)]
     pub(crate) fn master_key(&self) -> Result<[u8; 16], Error> {
         let state = self.session_lock();
         state.master_key_copy().ok_or(Error::NotLoggedIn)

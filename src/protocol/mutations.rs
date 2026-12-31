@@ -41,11 +41,13 @@ impl CreateFolderRequest {
     }
 
     /// Returns the destination parent node handle (`t`).
+    #[cfg(test)]
     pub fn parent_id(&self) -> &str {
         &self.parent_id
     }
 
     /// Returns the folder node entries (`n`).
+    #[cfg(test)]
     pub fn nodes(&self) -> &[CreateFolderNode] {
         &self.nodes
     }
@@ -75,21 +77,25 @@ pub struct CreateFolderNode {
 
 impl CreateFolderNode {
     /// Returns the temporary completion handle (`h`).
+    #[cfg(test)]
     pub fn completion_handle(&self) -> &str {
         &self.completion_handle
     }
 
     /// Returns the node type code (`t`).
+    #[cfg(test)]
     pub fn node_type(&self) -> i64 {
         self.node_type
     }
 
     /// Returns the encrypted attributes (`a`).
+    #[cfg(test)]
     pub fn attributes(&self) -> &str {
         &self.attributes
     }
 
     /// Returns the encrypted node key (`k`).
+    #[cfg(test)]
     pub fn encrypted_key(&self) -> &str {
         &self.encrypted_key
     }
@@ -128,11 +134,13 @@ impl RenameRequest {
     }
 
     /// Returns the target node handle (`n`).
+    #[cfg(test)]
     pub fn node_id(&self) -> &str {
         &self.node_id
     }
 
     /// Returns the encrypted attributes (`attr`).
+    #[cfg(test)]
     pub fn attributes(&self) -> &str {
         &self.attributes
     }
@@ -168,11 +176,13 @@ impl MoveNodeRequest {
     }
 
     /// Returns the source node handle (`n`).
+    #[cfg(test)]
     pub fn node_id(&self) -> &str {
         &self.node_id
     }
 
     /// Returns the destination parent handle (`t`).
+    #[cfg(test)]
     pub fn destination_id(&self) -> &str {
         &self.destination_id
     }
@@ -205,6 +215,7 @@ impl DeleteNodeRequest {
     }
 
     /// Returns the node handle (`n`).
+    #[cfg(test)]
     pub fn node_id(&self) -> &str {
         &self.node_id
     }

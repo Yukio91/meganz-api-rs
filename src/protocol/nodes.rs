@@ -214,6 +214,7 @@ impl DownloadFileAttributeRequest {
     }
 
     /// Returns the opaque file attribute handle (`fah`).
+    #[cfg(test)]
     pub fn handle(&self) -> &str {
         &self.handle
     }

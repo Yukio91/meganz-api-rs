@@ -125,27 +125,24 @@ impl PublicNode {
         &self.node
     }
 
-    #[allow(dead_code)] // Consumed by the T-114 public node download/property flows.
     pub(crate) fn key(&self) -> Option<&[u8; 16]> {
         self.node.key()
     }
 
-    #[allow(dead_code)] // Consumed by the T-114 public node download/property flows.
+    #[cfg(test)]
     pub(crate) fn full_key(&self) -> Option<&[u8]> {
         self.node.full_key()
     }
 
-    #[allow(dead_code)] // Consumed by the T-114 public node download/property flows.
     pub(crate) fn iv(&self) -> Option<&[u8; 8]> {
         self.node.iv()
     }
 
-    #[allow(dead_code)] // Consumed by the T-114 public node download/property flows.
     pub(crate) fn meta_mac(&self) -> Option<&[u8; 8]> {
         self.node.meta_mac()
     }
 
-    #[allow(dead_code)] // Consumed by the T-114 public node download/property flows.
+    #[cfg(test)]
     pub(crate) fn shared_key(&self) -> Option<&[u8; 16]> {
         self.node.shared_key()
     }

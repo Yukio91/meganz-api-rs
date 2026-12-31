@@ -70,16 +70,19 @@ impl HashcashChallenge {
     }
 
     /// Returns the decoded challenge easiness value.
+    #[cfg(test)]
     pub fn easiness(&self) -> u32 {
         self.easiness
     }
 
     /// Returns the token text exactly as it appeared in the challenge.
+    #[cfg(test)]
     pub fn token_string(&self) -> &str {
         &self.token_string
     }
 
     /// Returns the first 48 decoded token bytes.
+    #[cfg(test)]
     pub fn token(&self) -> &[u8; TOKEN_SIZE] {
         &self.token
     }
