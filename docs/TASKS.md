@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived. M8 (T-133..T-137) is sliced below;
-> no task is in flight.
+> **Gate:** M0-M7 are complete and archived. M8 is in progress on
+> feat/resumable-decision (T-135).
 
 ## Board
 
@@ -56,7 +56,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-132 | M7 | Remove stale dead_code allowances and archived-task comments | done | - |
 | T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | done | - |
 | T-134 | M8 | Add dependency advisory scanning to CI | done | - |
-| T-135 | M8 | Record resumable transfer contract and staging decision | planned | - |
+| T-135 | M8 | Record resumable transfer contract and staging decision | in-progress | - |
 | T-136 | M8 | Record server-client notification contract decision | planned | T-135 |
 | T-137 | M8 | Add folder-link and MFA examples | planned | T-133 |
 
@@ -105,7 +105,7 @@ T-133 and T-134 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-135 - Record resumable transfer contract and staging decision
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/resumable-decision).
 - **Milestone:** M8.
 - **Blocker:** -.
 - **Scope:** `docs/DECISIONS.md` (add D-019), `docs/OPEN-QUESTIONS.md` when
