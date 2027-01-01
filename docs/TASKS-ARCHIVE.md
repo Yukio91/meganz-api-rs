@@ -1020,3 +1020,34 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
 - **Notes:** Blocks M9 slicing and shares decision files with T-136. Offline
   tests remain mandatory per D-015; manual live probes are owner-run.
+
+### T-136 - Record server-client notification contract decision
+
+- **Status:** done. Canon: commit `4a844d9` adds D-020, Q-005 and protocol
+  reference notes for the server-client notification contract; gate
+  `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** T-135 (shared `docs/DECISIONS.md` and
+  `docs/OPEN-QUESTIONS.md` sequencing).
+- **Scope:** `docs/DECISIONS.md` (add D-020), `docs/OPEN-QUESTIONS.md` when
+  wire behavior needs an owner-run probe, and
+  `.opencode/skills/meganz-api-rs/references/protocol.md` or `endpoints.md`
+  only for factual protocol notes. Docs/research only; no `src/`, `tests/`,
+  `examples/`, manifest or CI changes. No version bump or changelog entry.
+- **Acceptance:**
+  - D-020 documents what MEGA server-client events would require
+    (authenticated session, event sequence cursor, long-poll request/response
+    shape and event families), separating verified protocol facts from
+    unknowns that need an owner-run live probe.
+  - The decision defines staging as an additive event-stream API, not a
+    `MegaApiClient` parity requirement, with cancellation, bounded
+    reconnect/backoff, no fire-and-forget tasks, redacted/secret-free public
+    event types and explicit cache-invalidation/refetch expectations for
+    consumers.
+  - Unresolved wire questions are recorded in `docs/OPEN-QUESTIONS.md`; no
+    live account, credential or network test enters the repository, and no
+    public code is added in this task.
+  - Protocol reference notes, if updated, stay factual and secret-free. fmt,
+    clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
+    `GATE PASSED`.
+- **Notes:** Blocks M10 slicing; M10 is scheduled after M9 under D-018.

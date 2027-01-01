@@ -26,6 +26,7 @@ wire format or workflow rule.
 | D-017 | Honest MSRV and lockfile-free consumer checks | accepted |
 | D-018 | Post-0.2.0 direction and review dispositions | accepted |
 | D-019 | Resumable transfer contract and staging | accepted |
+| D-020 | Server-client notification contract and staging | accepted |
 
 ## D-001 - Standalone crate identity and layout
 
@@ -538,3 +539,105 @@ wire format or workflow rule.
   The existing `FileCipher` module comment and `crypto.md` state that the
   block counter restarts per chunk; that description is inaccurate and needs
   a separate docs follow-up outside T-135.
+
+## D-020 - Server-client notification contract and staging
+
+- **Status:** accepted (2027-01-01)
+- **Context:** 0.2.0 has no server-client (`sc`/`wsc`) event channel: callers
+  observe remote changes only by refetching nodes. M10 will add an additive
+  event stream after M9 (D-018). The protocol has session-bound long-poll
+  state, opaque cursors and many event families; this decision fixes what is
+  verified today, what needs an owner-run live probe, and the boundary of the
+  M10 contract before any task is sliced.
+- **Verified protocol facts** (MEGA SDK master and current crate behavior;
+  no live probe):
+  - **Session and transport.** Events require an authenticated account
+    session. The SDK sends an empty POST to the API root's `wsc` endpoint
+    with query parameters `sn=<cursor>`, `isn=1`, `h=1` and
+    `sid=<base64(session id)>`; `h=1` requests HTTP 103 heartbeats while the
+    long poll waits. A response field `w` supplies an alternate poll URL used
+    for the next request until cleared; it is session-bound and treated as
+    secret. The SDK reference uses a 20 s heartbeat timeout before the
+    response starts, a 40 s request timeout after it starts, and retries with
+    capped exponential backoff. The separate `sc?c=50` user-alert catch-up
+    request is not part of this channel.
+  - **Envelope.** A successful `wsc` response is a JSON object with optional
+    `w` (alternate poll URL), `ir` (integer; `1` means more batches follow,
+    `0` or absent means the last batch), `a` (array of action packets) and
+    `sn` (new sequence cursor, guaranteed last except on the `c=50` channel).
+    The cursor is an 8-byte handle encoded as base64 (`SCSN::setScsn`); `f`
+    responses also carry `sn`. The current crate's `GetNodesResponse` ignores
+    `sn`.
+  - **Action packets.** Each packet is an object whose first field `a` is the
+    event type. Optional `i` is the originating client's session id (read
+    only to detect self-originating events; the SDK skips those except `d`
+    and `t`); optional `st` is an opaque sequence tag used to order packets
+    against in-flight request responses; `isn` is read and ignored. Observed
+    node-affecting types are `t` (node addition), `u` (node update: handle
+    `n`, optional owner `u`, encrypted attributes `at`, timestamp `ts`), `d`
+    (node deletion) and `s`/`s2` (share addition/update/revocation). Many
+    other families exist (contacts, file/user attributes, public link
+    handles, pending contacts, account/payment/quota, chats, sets, pending
+    keys, etc.); their payloads carry handles and encrypted strings and are
+    not needed for a node-invalidation stream in M10.
+  - **Errors.** An HTTP 200 body may be a bare JSON error number rather than
+    an object. The SDK distinguishes `-3` (`API_EAGAIN`, retry), `-4`
+    (`API_ERATELIMIT`, too many requests), `-6` (`API_ETOOMANY`, too many
+    pending updates: stop the channel and reload the full node tree with
+    `f`), `-15` (`API_ESID`, bad session: stop the channel) and `-16`
+    (`API_EBLOCKED`, blocked: stop the channel); folder-link `-9` handling
+    does not apply to account sessions. HTTP failures are retried with
+    capped backoff while the channel is active; unexpected bodies or unknown
+    error codes stop the channel.
+- **Decision: M10 staging and contract.** M10 is an additive, opt-in event
+  stream API; it is not a `MegaApiClient` parity requirement and adds no
+  required behavior to existing methods. Its task slices must implement
+  these boundaries:
+  - **API shape.** A caller-driven stream that yields typed events from an
+    authenticated session. It requires an active session
+    (`Error::NotLoggedIn` before login/logout) and excludes anonymous and
+    folder-link sessions until Q-005 proves they are safe; existing
+    `nodes()`/`children()` remain the only way to read node data.
+  - **Ownership and cancellation.** No fire-and-forget tasks: the library
+    must not spawn an unowned background poller. The consumer awaits the
+    next event or polls the stream inside its own task with a
+    `CancellationToken`; cancellation aborts the in-flight long poll,
+    releases transient state and returns `Error::Cancelled` or end-of-stream
+    without leaking work. Dropping the stream must also stop polling.
+  - **Cursor and reconnect.** The stream keeps the event sequence cursor in
+    memory for the lifetime of the session/stream, seeded from `f`'s `sn` or
+    the first poll as decided in M10 slices. Reconnects use bounded
+    exponential backoff with a cap and honor cancellation; `-3`/`-4`/HTTP
+    failures/transport errors retry with backoff, `-15` and `-16` stop
+    permanently and surface a sanitized error, and `-6` or any detected
+    cursor gap triggers a full node/user-state refetch before resuming. No
+    unbounded buffering: at most a bounded current batch is held, and a
+    consumer that stops reading naturally stops polling.
+  - **Events and redaction.** Public event types are secret-free and
+    redacted in `Debug`: only a typed kind and safe identifiers (for example
+    node handles or share handles) may be exposed. Raw action packets,
+    encrypted attributes, keys, session ids, the cursor, `st` tags and the
+    `w` poll URL stay internal and never appear in `Debug`, errors, logs or
+    public events. Unknown families map to an opaque/ignored outcome without
+    echoing payloads; `i` self-originating packets may be skipped or marked
+    only if Q-005 confirms the marker is reliable.
+  - **Cache invalidation.** Events are invalidation hints, not a replicated
+    node database. On any node or share event the client invalidates cached
+    node state (`NodeCache`, including the trash root) and, for relevant
+    user/keys events, the cached `^!keys` state; the consumer must re-fetch
+    `nodes()`/`children()` to obtain current decoded nodes. Duplicate or
+    coalesced events are harmless and idempotent. The stream must clearly
+    signal when the local view may be stale (reconnect gap, `-6` reload,
+    unknown family) so callers know to refetch. M10 does not mutate or
+    decrypt the node cache from events unless a later task slice proves it
+    from Q-005.
+  - **Out of scope for M10.** User alerts (`sc?c=50`), WebSocket transport,
+    chat/contact/account UI streams, persistent event history, and a full
+    local tree cache with incremental apply. Offline deterministic loopback
+    tests remain mandatory (D-015); live probes are owner-run, outside tests,
+    CI and the gate.
+- **Consequences:** Q-005 lists the wire unknowns that block M10 slicing
+  beyond this contract. Safe default until answered: no event channel in the
+  crate; consumers keep refetching nodes explicitly. Resolved answers move
+  into this decision or a superseding one before implementation tasks are
+  issued. D-018 keeps M10 scheduled after M9.

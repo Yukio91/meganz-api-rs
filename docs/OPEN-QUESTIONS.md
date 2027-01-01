@@ -8,6 +8,7 @@ answers move to `docs/DECISIONS.md`.
 |---|---|---|---|
 | Q-003 | Checker DB contract: schema and status semantics of the production checker SQLite DB | Downstream checker project only | Do not touch production DB; inspect a read-only copy before slicing checker tasks |
 | Q-004 | Resumable transfer wire behavior: upload URL reuse/expiry, pack retry/offset semantics, `p` idempotency, download Range and cipher continuation | M9 upload/download task slicing | Keep whole-transfer retries; no persisted checkpoints or download resume until probed |
+| Q-005 | Server-client event wire behavior: `wsc` parameters/auth, cursor seeding and expiry, batching/heartbeats, action payloads and error semantics | M10 notification stream implementation slices | No event channel; consumers refetch nodes explicitly; owner-run probes only |
 
 ## Q-003 - Checker database contract
 
@@ -56,3 +57,42 @@ upload/download URLs, file keys, completion handles, session ids or user data.
 Safe default until answered: keep the existing whole-transfer retry
 semantics, do not add persisted checkpoints and do not slice download-resume
 implementation tasks.
+
+## Q-005 - Server-client event wire behavior
+
+D-020 fixes the verified `sc`/`wsc` facts and the additive M10 contract but
+not the live wire behavior that only a server can settle. Answer these with
+owner-run probes using disposable synthetic accounts/data, outside the
+automated tests, CI and gate, and record only sanitized conclusions; never
+commit live `w` poll URLs, session ids, cursors, keys, encrypted attributes or
+user data. Treat `w`, `sn` and raw packets as sensitive while probing.
+
+- **Endpoint, auth and transport:** Does `wsc` accept the empty POST with
+  `sid`, `sn`, `isn=1` and `h=1` as observed in the SDK, or are `id`/`ak`/
+  language parameters required? Do anonymous, MFA and business sessions work,
+  and is folder-link access ever allowed? Is `w` always returned, how long do
+  it and the cursor live, and must it be dropped on session change?
+- **Cursor seeding and gaps:** Is `f`'s `sn` a base64 8-byte handle usable
+  directly as the first `sn`? What happens with no `sn`, an old cursor, a
+  cursor from another session, or after logout/login? Which response/error
+  means "cursor too old" and forces a full refetch, and is `sn` ever absent
+  from a batch?
+- **Long-poll timing and batching:** How long does the server hold an idle
+  long poll, what is the exact HTTP 103 heartbeat cadence, and what status or
+  body signals a normal timeout? What is the maximum batch/payload size, how
+  does `ir:1` interact with `sn`, and are `st`/`isn` ever required for a
+  consumer that does not interleave client-server commands?
+- **Action packet payloads:** What exact fields accompany `t`, `u`, `d` and
+  `s`/`s2`, and can a node addition/update require fetching new share keys or
+  `^!keys`? Are self-originating `i` packets always marked and safe to skip?
+  Can a single logical change span multiple packets or batches, and which
+  families must trigger node vs `^!keys` invalidation?
+- **Error handling:** Which errors appear as bare `-3`, `-4`, `-6`, `-15`,
+  `-16` or other codes on HTTP 200, and which advise a retry delay? Does `-6`
+  really require `f` reload with `nocache`, and how is permanent session
+  invalidation distinguished from transient throttling? What should a client
+  do on malformed JSON, truncated streams or HTTP 500?
+
+Safe default until answered: no event channel in the crate; consumers keep
+explicit node refetches and M10 implementation tasks are not sliced beyond
+the D-020 contract.
