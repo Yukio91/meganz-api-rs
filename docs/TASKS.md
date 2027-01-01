@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the M8 docs addendum T-138 is
-> sliced below and no task is in flight.
+> **Gate:** M0-M8 are complete and archived; the docs addendum T-138 is in
+> progress on feat/sdk-reference-notes.
 
 ## Board
 
@@ -59,7 +59,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-135 | M8 | Record resumable transfer contract and staging decision | done | - |
 | T-136 | M8 | Record server-client notification contract decision | done | T-135 |
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
-| T-138 | M8 | Record SDK reference findings for transfer and event questions | planned | - |
+| T-138 | M8 | Record SDK reference findings for transfer and event questions | in-progress | - |
 
 ## M0 task details
 
@@ -107,7 +107,7 @@ T-133, T-134, T-135, T-136 and T-137 are completed and archived in
 
 ### T-138 - Record SDK reference findings for transfer and event questions
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/sdk-reference-notes).
 - **Milestone:** M8 (post-completion docs addendum).
 - **Blocker:** -.
 - **Scope:** `docs/DECISIONS.md` (SDK reference addendum in D-019 and D-020),
