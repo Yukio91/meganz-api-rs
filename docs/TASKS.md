@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived. M8 is in progress on
-> feat/security-policy (T-133).
+> **Gate:** M0-M7 are complete and archived. M8 (T-133..T-137) is sliced below;
+> no task is in flight.
 
 ## Board
 
@@ -54,7 +54,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
 | T-132 | M7 | Remove stale dead_code allowances and archived-task comments | done | - |
-| T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | in-progress | - |
+| T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | done | - |
 | T-134 | M8 | Add dependency advisory scanning to CI | planned | - |
 | T-135 | M8 | Record resumable transfer contract and staging decision | planned | - |
 | T-136 | M8 | Record server-client notification contract decision | planned | T-135 |
@@ -101,31 +101,7 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-### T-133 - Add SECURITY.md vulnerability disclosure policy
-
-- **Status:** in-progress (branch: feat/security-policy).
-- **Milestone:** M8.
-- **Blocker:** -.
-- **Scope:** `SECURITY.md` (new), `README.md` (security-policy link only).
-  Docs only; no public API, CI, dependency, wire-format or runtime behavior
-  change. No version bump or changelog entry.
-- **Acceptance:**
-  - `SECURITY.md` names GitHub Private Vulnerability Reporting as the private
-    channel, with no invented personal email address, and notes that the
-    owner must enable the feature in repository settings.
-  - The policy lists supported versions (`0.2.x`), in-scope issue classes
-    (cryptography and wire handling, secret redaction/zeroization, unsafe
-    input parsing, key or link exposure), out-of-scope items, what a report
-    should contain (affected version, synthetic reproduction, impact), and
-    asks reporters not to include real credentials, session ids, private
-    links or user data.
-  - `README.md` links `SECURITY.md` from the existing documentation or
-    contributing area without changing release claims.
-  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
-    print `GATE PASSED`.
-- **Notes:** Keeping the contact channel in GitHub settings avoids publishing
-  a personal address in repository text. Enabling Private Vulnerability
-  Reporting, tagging and publishing remain owner actions.
+T-133 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-134 - Add dependency advisory scanning to CI
 
