@@ -13,8 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the docs addendum T-138 is in
-> progress on feat/sdk-reference-notes.
+> **Gate:** M0-M8 are complete and archived (no task in flight).
 
 ## Board
 
@@ -59,7 +58,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-135 | M8 | Record resumable transfer contract and staging decision | done | - |
 | T-136 | M8 | Record server-client notification contract decision | done | T-135 |
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
-| T-138 | M8 | Record SDK reference findings for transfer and event questions | in-progress | - |
+| T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
 
 ## M0 task details
 
@@ -102,41 +101,5 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133, T-134, T-135, T-136 and T-137 are completed and archived in
+T-133, T-134, T-135, T-136, T-137 and T-138 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
-
-### T-138 - Record SDK reference findings for transfer and event questions
-
-- **Status:** in-progress (branch: feat/sdk-reference-notes).
-- **Milestone:** M8 (post-completion docs addendum).
-- **Blocker:** -.
-- **Scope:** `docs/DECISIONS.md` (SDK reference addendum in D-019 and D-020),
-  `docs/OPEN-QUESTIONS.md` (Q-004 and Q-005 only for references and remaining
-  probe items) and `docs/ROADMAP.md` (M8 task list and completion note).
-  Docs/research only; no `src/`, `tests/`, `examples/`, protocol DTOs,
-  manifest, CI, skill reference, version or changelog changes. No live
-  probes or network tests; repository text stays English-only and
-  secret-free.
-- **Acceptance:**
-  - D-019 records a clearly labeled addendum of MEGA SDK reference behavior
-    that is not live-verified: `u` URL reuse and lifetime, pack URL/CRC and
-    response handling, retry/restart behavior, `p` error handling, download
-    path ranges without HTTP Range headers, URL refresh, AES-CTR file
-    position, chunk-MAC/MetaMac continuation and response length checks.
-    The accepted contract, staged scope and safe defaults stay unchanged.
-  - D-020 records a clearly labeled addendum of MEGA SDK reference behavior
-    that is not live-verified: `wsc` URL/auth parameters and folder-link
-    handling, `w` handling, cursor stop/backoff rules, heartbeat and request
-    timeouts, `ir`/`st`/`isn`, self-originating `i` handling, composite
-    packet operations and malformed/truncated response behavior. The
-    accepted contract and safe defaults stay unchanged.
-  - Q-004 and Q-005 distinguish SDK reference behavior from live-verified
-    facts, keep every unresolved item as an owner-run probe question, and do
-    not remove any question or change the safe default.
-  - Change is docs-only and non-secret: no live URLs, tokens, keys, cursors,
-    session ids, user data or machine-local paths enter the repository. fmt,
-    clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
-    `GATE PASSED`.
-- **Notes:** Follow-up research record for T-135 and T-136; no code or public
-  API change. The owner-run probe checklist, if prepared later, stays outside
-  the repository.

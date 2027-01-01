@@ -1087,3 +1087,41 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   consumer-side throughput/ETA calculation from timestamped snapshots without
   changing `TransferProgress` or D-016. Folder-link operations require an
   active session per D-007.
+
+### T-138 - Record SDK reference findings for transfer and event questions
+
+- **Status:** done. Canon: commit `855176f` adds the MEGA SDK reference
+  addenda to D-019 and D-020 and the SDK notes under Q-004 and Q-005; gate
+  `GATE PASSED`.
+- **Milestone:** M8 (post-completion docs addendum).
+- **Blocker:** -.
+- **Scope:** `docs/DECISIONS.md` (SDK reference addendum in D-019 and D-020),
+  `docs/OPEN-QUESTIONS.md` (Q-004 and Q-005 only for references and remaining
+  probe items) and `docs/ROADMAP.md` (M8 task list and completion note).
+  Docs/research only; no `src/`, `tests/`, `examples/`, protocol DTOs,
+  manifest, CI, skill reference, version or changelog changes. No live
+  probes or network tests; repository text stays English-only and
+  secret-free.
+- **Acceptance:**
+  - D-019 records a clearly labeled addendum of MEGA SDK reference behavior
+    that is not live-verified: `u` URL reuse and lifetime, pack URL/CRC and
+    response handling, retry/restart behavior, `p` error handling, download
+    path ranges without HTTP Range headers, URL refresh, AES-CTR file
+    position, chunk-MAC/MetaMac continuation and response length checks.
+    The accepted contract, staged scope and safe defaults stay unchanged.
+  - D-020 records a clearly labeled addendum of MEGA SDK reference behavior
+    that is not live-verified: `wsc` URL/auth parameters and folder-link
+    handling, `w` handling, cursor stop/backoff rules, heartbeat and request
+    timeouts, `ir`/`st`/`isn`, self-originating `i` handling, composite
+    packet operations and malformed/truncated response behavior. The
+    accepted contract and safe defaults stay unchanged.
+  - Q-004 and Q-005 distinguish SDK reference behavior from live-verified
+    facts, keep every unresolved item as an owner-run probe question, and do
+    not remove any question or change the safe default.
+  - Change is docs-only and non-secret: no live URLs, tokens, keys, cursors,
+    session ids, user data or machine-local paths enter the repository. fmt,
+    clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
+    `GATE PASSED`.
+- **Notes:** Follow-up research record for T-135 and T-136; no code or public
+  API change. The owner-run probe checklist, if prepared later, stays outside
+  the repository.
