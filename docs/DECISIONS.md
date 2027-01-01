@@ -24,6 +24,7 @@ wire format or workflow rule.
 | D-015 | Offline-only test policy | accepted |
 | D-016 | 0.2.0 streaming uploads and transfer progress | accepted |
 | D-017 | Honest MSRV and lockfile-free consumer checks | accepted |
+| D-018 | Post-0.2.0 direction and review dispositions | accepted |
 
 ## D-001 - Standalone crate identity and layout
 
@@ -410,3 +411,48 @@ wire format or workflow rule.
   lockfile-free consumer on the declared MSRV. Dependency updates that raise
   the transitive minimum require raising `rust-version` and the active MSRV
   text together.
+
+## D-018 - Post-0.2.0 direction and review dispositions
+
+- **Status:** accepted (2027-01-01)
+- **Context:** An external review of the 0.2.0 release recommended resumable
+  transfers, server-client notifications, general share management, file
+  versioning, an injectable HTTP-client trait, session serialization,
+  throughput/ETA in `TransferProgress`, feature-gated live tests, fuzzing,
+  `SECURITY.md`, changelog/example expansion and additional CI checks. Some
+  suggestions are already implemented or conflict with accepted decisions
+  (D-013, D-015, D-016); others are protocol projects that need a wire and
+  secret-state contract before public API work.
+- **Decision:** Sequence post-0.2.0 work as follows:
+  - **M8 (preparation, no public API change):** add `SECURITY.md` with private
+    vulnerability reporting, add a pinned dependency advisory scan to CI,
+    record accepted protocol decisions for resumable transfers and
+    server-client notifications, and add examples for existing folder-link
+    and MFA flows.
+  - **M9 (0.3.0):** resumable transfers, uploads first. Evaluate in-session
+    resume of accepted upload packs separately from persisted cross-process
+    checkpoints; persisted state is secret-bearing and requires an explicit
+    encryption/zeroization contract. Download resume waits for verified
+    server range support and cipher/MetaMac continuation feasibility. Do not
+    model in-progress upload state with a node handle (no node exists before
+    `p`) or add direct `Serialize`/`Deserialize` to secret types.
+  - **M10:** server-client notification stream behind its recorded decision,
+    with cancellation, bounded reconnect/backoff, explicit cache-invalidation
+    expectations and redacted event types. Build it after M9; it is not part
+    of `MegaApiClient` parity.
+  - **M11:** general share management (user/contact shares and permission
+    changes) after a separate protocol decision. Password-protected folder
+    links and file versioning remain later candidates pending protocol
+    research.
+  - **Toward 1.0:** consider an additive transport/client abstraction and fuzz
+    targets for untrusted protocol and key parsing; keep existing facade
+    signatures valid until a contract decision says otherwise.
+- **Consequences:** M8 tasks T-133..T-137 are sliced in `docs/TASKS.md`;
+  M9, M10 and M11 have no executable tasks until their decisions and task
+  slices exist. Live tests stay owner-run outside the automated suite and CI
+  (D-015); `TransferProgress` stays a byte-count snapshot (D-016) and any
+  throughput/ETA calculation lives in consumer code or examples. Secret
+  session/auth types keep no serde implementation, and replacing
+  `with_http_client` is deferred. `CHANGELOG.md` already follows Keep a
+  Changelog, so no process migration is required. M8 changes no public API,
+  wire format, runtime behavior or version.
