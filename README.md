@@ -97,7 +97,13 @@ async fn main() -> Result<(), Error> {
 
 See [`examples/upload_file.rs`](examples/upload_file.rs) for a bounded-memory
 upload with progress and [`examples/download_progress.rs`](examples/download_progress.rs)
-for a public-link download with progress.
+for a public-link download with consumer-side throughput and ETA estimates.
+[`examples/folder_link.rs`](examples/folder_link.rs) exports a folder link from
+an authenticated session and resolves a folder link anonymously;
+[`examples/mfa_login.rs`](examples/mfa_login.rs) logs in with a one-time MFA
+code. Examples are compiled in CI but are not run against live accounts;
+credentials, links and codes are read only from arguments or environment
+variables.
 
 ## Authentication and MFA
 
