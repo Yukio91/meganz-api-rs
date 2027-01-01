@@ -926,3 +926,31 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
   correctness, security or release blocker. Check each site against non-test
   usage before removing an allowance, and do not delete public exports or
   compatibility behavior.
+
+### T-133 - Add SECURITY.md vulnerability disclosure policy
+
+- **Status:** done. Canon: commit `39aea50` adds `SECURITY.md` with GitHub
+  Private Vulnerability Reporting, supported versions, scope and reporting
+  guidance, and links it from `README.md`; gate `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `SECURITY.md` (new), `README.md` (security-policy link only).
+  Docs only; no public API, CI, dependency, wire-format or runtime behavior
+  change. No version bump or changelog entry.
+- **Acceptance:**
+  - `SECURITY.md` names GitHub Private Vulnerability Reporting as the private
+    channel, with no invented personal email address, and notes that the
+    owner must enable the feature in repository settings.
+  - The policy lists supported versions (`0.2.x`), in-scope issue classes
+    (cryptography and wire handling, secret redaction/zeroization, unsafe
+    input parsing, key or link exposure), out-of-scope items, what a report
+    should contain (affected version, synthetic reproduction, impact), and
+    asks reporters not to include real credentials, session ids, private
+    links or user data.
+  - `README.md` links `SECURITY.md` from the existing documentation or
+    contributing area without changing release claims.
+  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
+    print `GATE PASSED`.
+- **Notes:** Keeping the contact channel in GitHub settings avoids publishing
+  a personal address in repository text. Enabling Private Vulnerability
+  Reporting, tagging and publishing remain owner actions.
