@@ -69,9 +69,13 @@ bytes 24..32 : meta_mac
 - Chunk starts: start at 0; for `idx = 1..=8`, add `idx * 131072` while
   `chunk_start < size - idx * 131072`; then add `1048576` while
   `chunk_start + 1048576 < size`.
-- Each chunk restarts the AES-CTR-like block counter at 0, uses the 16-byte
-  `file_key`, 8-byte `iv` (nonce portion), and updates a per-chunk AES-ECB
-  MAC over plaintext/ciphertext blocks as in the reference.
+- The AES-CTR-like block counter runs continuously across the whole file
+  (counter block = 8-byte `iv` followed by the big-endian 64-bit block
+  position starting at 1), using the 16-byte `file_key`. At each chunk
+  boundary the per-chunk AES-ECB MAC state is re-seeded from `iv` and the
+  finished chunk MAC is folded into the file MAC; the counter does not
+  reset at chunk boundaries. Chunk MACs cover plaintext/ciphertext blocks
+  as in the reference.
 - Chunk MACs are condensed into the 8-byte `meta_mac`; decrypt `finish()`
   verifies it and returns `Error::ChecksumMismatch`.
 - `FileCipher::update` accepts arbitrary slice sizes; call `finish()` once
