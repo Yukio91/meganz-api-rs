@@ -13,7 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived (no task in flight).
+> **Gate:** M0-M7 are complete and archived. M8 (T-133..T-137) is sliced below
+> as planned; no task is in flight.
 
 ## Board
 
@@ -53,6 +54,11 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
 | T-132 | M7 | Remove stale dead_code allowances and archived-task comments | done | - |
+| T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | planned | - |
+| T-134 | M8 | Add dependency advisory scanning to CI | planned | - |
+| T-135 | M8 | Record resumable transfer contract and staging decision | planned | - |
+| T-136 | M8 | Record server-client notification contract decision | planned | T-135 |
+| T-137 | M8 | Add folder-link and MFA examples | planned | T-133 |
 
 ## M0 task details
 
@@ -92,3 +98,153 @@ archived in `docs/TASKS-ARCHIVE.md`.
 ## M7 - Post-0.2.0 cleanup
 
 T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
+
+## M8 - Security policy, protocol decisions and examples
+
+### T-133 - Add SECURITY.md vulnerability disclosure policy
+
+- **Status:** planned (branch: -).
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `SECURITY.md` (new), `README.md` (security-policy link only).
+  Docs only; no public API, CI, dependency, wire-format or runtime behavior
+  change. No version bump or changelog entry.
+- **Acceptance:**
+  - `SECURITY.md` names GitHub Private Vulnerability Reporting as the private
+    channel, with no invented personal email address, and notes that the
+    owner must enable the feature in repository settings.
+  - The policy lists supported versions (`0.2.x`), in-scope issue classes
+    (cryptography and wire handling, secret redaction/zeroization, unsafe
+    input parsing, key or link exposure), out-of-scope items, what a report
+    should contain (affected version, synthetic reproduction, impact), and
+    asks reporters not to include real credentials, session ids, private
+    links or user data.
+  - `README.md` links `SECURITY.md` from the existing documentation or
+    contributing area without changing release claims.
+  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
+    print `GATE PASSED`.
+- **Notes:** Keeping the contact channel in GitHub settings avoids publishing
+  a personal address in repository text. Enabling Private Vulnerability
+  Reporting, tagging and publishing remain owner actions.
+
+### T-134 - Add dependency advisory scanning to CI
+
+- **Status:** planned (branch: -).
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `.github/workflows/ci.yml` or a new
+  `.github/workflows/audit.yml`, and an optional `deny.toml` when
+  `cargo-deny` is chosen. CI only; no `Cargo.toml`/`Cargo.lock` dependency
+  updates unless a reported vulnerability requires a minimal fix, in which
+  case the task report records the change and any version implication. No
+  public API or runtime behavior change.
+- **Acceptance:**
+  - A dedicated job scans `Cargo.lock` for RustSec advisories using a pinned
+    `cargo-audit` or `cargo-deny` version on push, pull request and a weekly
+    schedule; it needs no secrets and has no `continue-on-error` or silent
+    ignore list.
+  - Tool installation uses a pinned version or a full commit-pinned action,
+    not an unpinned latest install.
+  - The scan passes on the branch. Any current advisory is either fixed
+    minimally or reported to the owner without being silently suppressed.
+  - Existing fmt, clippy, test, doc, example, MSRV and lockfile-free consumer
+    jobs are unchanged; fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** CI-only task; no version bump or changelog entry. Fetching the
+  advisory database needs network in CI, while all crate tests and the local
+  gate stay offline.
+
+### T-135 - Record resumable transfer contract and staging decision
+
+- **Status:** planned (branch: -).
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `docs/DECISIONS.md` (add D-019), `docs/OPEN-QUESTIONS.md` when
+  wire behavior needs an owner-run probe, and
+  `.opencode/skills/meganz-api-rs/references/protocol.md` or `endpoints.md`
+  only for factual protocol notes. Docs/research only; no `src/`, `tests/`,
+  `examples/`, manifest or CI changes. No version bump or changelog entry.
+- **Acceptance:**
+  - D-019 analyses the current upload flow (`u` temporary URL, encrypted pack
+    POSTs, completion `p`, no node handle before `p`, secret URL/file
+    key/IV/MetaMac/completion state) and download flow (per-chunk file
+    cipher, MetaMac verification, atomic file behavior), and records a staged
+    contract for resumable transfers.
+  - The decision stages uploads first: in-session resume of accepted packs is
+    evaluated separately from persisted cross-process checkpoints; any
+    persisted state defines secret handling/encryption/zeroization and does
+    not add direct `Serialize`/`Deserialize` to secret types or assume a
+    `node_id` before `p`. Download resume is gated on verified server range
+    support and cipher/MetaMac continuation feasibility.
+  - Concrete wire questions that need an owner-run live probe (for example
+    temporary upload URL lifetime/reuse, range responses, server behavior
+    after partial packs) are listed, with unresolved items recorded in
+    `docs/OPEN-QUESTIONS.md`; no live test, account or secret enters the
+    repository.
+  - No public API or code is added; protocol reference notes, if updated,
+    stay factual and secret-free. fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Blocks M9 slicing and shares decision files with T-136. Offline
+  tests remain mandatory per D-015; manual live probes are owner-run.
+
+### T-136 - Record server-client notification contract decision
+
+- **Status:** planned (branch: -).
+- **Milestone:** M8.
+- **Blocker:** T-135 (shared `docs/DECISIONS.md` and
+  `docs/OPEN-QUESTIONS.md` sequencing).
+- **Scope:** `docs/DECISIONS.md` (add D-020), `docs/OPEN-QUESTIONS.md` when
+  wire behavior needs an owner-run probe, and
+  `.opencode/skills/meganz-api-rs/references/protocol.md` or `endpoints.md`
+  only for factual protocol notes. Docs/research only; no `src/`, `tests/`,
+  `examples/`, manifest or CI changes. No version bump or changelog entry.
+- **Acceptance:**
+  - D-020 documents what MEGA server-client events would require
+    (authenticated session, event sequence cursor, long-poll request/response
+    shape and event families), separating verified protocol facts from
+    unknowns that need an owner-run live probe.
+  - The decision defines staging as an additive event-stream API, not a
+    `MegaApiClient` parity requirement, with cancellation, bounded
+    reconnect/backoff, no fire-and-forget tasks, redacted/secret-free public
+    event types and explicit cache-invalidation/refetch expectations for
+    consumers.
+  - Unresolved wire questions are recorded in `docs/OPEN-QUESTIONS.md`; no
+    live account, credential or network test enters the repository, and no
+    public code is added in this task.
+  - Protocol reference notes, if updated, stay factual and secret-free. fmt,
+    clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
+    `GATE PASSED`.
+- **Notes:** Blocks M10 slicing; M10 is scheduled after M9 under D-018.
+
+### T-137 - Add folder-link and MFA examples
+
+- **Status:** planned (branch: -).
+- **Milestone:** M8.
+- **Blocker:** T-133 (shared `README.md` sequencing).
+- **Scope:** `examples/folder_link.rs`, `examples/mfa_login.rs`,
+  `examples/download_progress.rs` only for an optional consumer-side rate
+  example, and `README.md` (examples list only). Examples/docs only; no
+  library API, manifest or CI workflow changes; the existing
+  `cargo check --examples --all-features` job must cover the new examples.
+  No version bump or changelog entry.
+- **Acceptance:**
+  - `examples/folder_link.rs` demonstrates exporting a folder public link
+    from an authenticated session and resolving a folder link to nodes with
+    an anonymous session (or explicit environment-selected modes), taking
+    credentials/links only from arguments or environment variables. Any
+    exported link is written only as explicit command output, never in
+    errors/logs; warnings state that links embed secret keys, and no real
+    link or credential is embedded.
+  - `examples/mfa_login.rs` demonstrates login with `MEGA_EMAIL`,
+    `MEGA_PASSWORD` and `MEGA_MFA_CODE` through `login_with_mfa` and logs out
+    cleanly, printing no credentials, MFA codes, session tokens or links.
+  - `README.md` lists both examples near the existing example links without
+    claiming live coverage; both compile under
+    `cargo check --examples --all-features`, and no test, gate step or CI job
+    executes them against a live endpoint.
+  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
+    print `GATE PASSED`.
+- **Notes:** Optional: extend `examples/download_progress.rs` with a
+  consumer-side throughput/ETA calculation from timestamped snapshots without
+  changing `TransferProgress` or D-016. Folder-link operations require an
+  active session per D-007.

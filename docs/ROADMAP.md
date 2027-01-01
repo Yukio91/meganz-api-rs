@@ -107,6 +107,39 @@ the gate print `GATE PASSED`.
 
 All M7 tasks T-132 are complete and archived, and the exit criteria are met.
 
+## M8 - Security policy, protocol decisions and examples (planned)
+
+Post-0.2.0 preparation without public API, wire-format or runtime behavior
+changes: add a security policy, scan dependencies for advisories in CI, record
+protocol decisions for resumable transfers and server-client notifications,
+and add examples for existing folder-link and MFA flows. Tasks: T-133, T-134,
+T-135, T-136, T-137.
+
+**Exit criteria:** `SECURITY.md` documents private vulnerability reporting
+without a personal address and is linked from README; CI runs a pinned
+advisory scan against `Cargo.lock` on push, pull request and a weekly schedule
+without secrets; D-019 and D-020 record the resumable-transfer and
+server-client-event contracts, staged scope and open wire questions requiring
+owner-run probes; compile-checked examples cover folder-link export/resolution
+and MFA login without embedded credentials or live tests; public API, wire
+formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
+tests, rustdoc and the gate print `GATE PASSED`.
+
+## Later direction (unsliced)
+
+Per D-018, the next milestones are not part of the executable queue until
+their decisions and task slices exist:
+
+- **M9 (0.3.0):** resumable transfers, uploads first (in-session pack resume
+  before persisted secret checkpoints); download resume only after verified
+  range and cipher/MetaMac feasibility (D-019).
+- **M10:** server-client notification stream with cancellation, bounded
+  reconnect and redacted event types (D-020), after M9.
+- **M11:** general share management after a separate protocol decision;
+  password-protected links and file versioning are later candidates.
+- **Toward 1.0:** additive transport abstraction and fuzzing for untrusted
+  parsing.
+
 ## Downstream: MegaAccountChecker (separate repository)
 
 Not part of this board and not built from this crate. Planned slices for the
