@@ -25,6 +25,7 @@ wire format or workflow rule.
 | D-016 | 0.2.0 streaming uploads and transfer progress | accepted |
 | D-017 | Honest MSRV and lockfile-free consumer checks | accepted |
 | D-018 | Post-0.2.0 direction and review dispositions | accepted |
+| D-019 | Resumable transfer contract and staging | accepted |
 
 ## D-001 - Standalone crate identity and layout
 
@@ -456,3 +457,84 @@ wire format or workflow rule.
   `with_http_client` is deferred. `CHANGELOG.md` already follows Keep a
   Changelog, so no process migration is required. M8 changes no public API,
   wire format, runtime behavior or version.
+
+## D-019 - Resumable transfer contract and staging
+
+- **Status:** accepted (2027-01-01)
+- **Context:** 0.2.0 uploads and downloads still restart the whole transfer
+  when an attempt fails. Resumability touches secret transfer state and
+  server behavior that the current offline test suite cannot verify, so the
+  scope and safety constraints must be fixed before M9 is sliced.
+- **Decision:** Record the current flows and stage resumability as follows.
+  - **Current upload flow.** `u` with `{"a":"u","s":size}` reserves a
+    temporary upload URL (`p`), treated as secret: `UploadUrlResponse`
+    redacts it in `Debug` and errors never include it. Each attempt generates
+    a fresh random 16-byte file key and 8-byte IV, encrypts with the chunked
+    AES-CTR file cipher, packs chunks according to `chunks_pack_size`, POSTs
+    raw encrypted packs to `<upload_url>/<offset>`, accepts an empty body as
+    an acknowledgement and keeps the 27-byte completion handle returned by
+    the upload response. Only after all packs are accepted does `p` send the
+    completion handle, encrypted attributes and master-key-encrypted full
+    key (file key, IV and MetaMac) to create the file node. No node handle
+    exists before `p` succeeds; an in-progress upload is never modelled with
+    a `node_id`. Retryable pack codes (`-3`, `-4`, `-5`) and pack-POST
+    transport errors restart `upload_bytes`/`upload_file` from byte 0 with a
+    fresh URL and key material; `u` and `p` errors go through the normal
+    request retry policy and then fail the attempt without a whole-upload
+    restart. Reader uploads do not retry at the upload level. Progress
+    snapshots reset per whole-upload attempt (D-016).
+  - **Current download flow.** `g` returns a download URL and size; the
+    client streams ciphertext through `FileCipher::decrypt(file_key, iv,
+    size, meta_mac)`. The cipher initializes its AES-CTR block counter once
+    at zero and increments it continuously for every 16-byte block across the
+    whole file; at a chunk boundary the completed chunk MAC is folded into
+    the file MAC and the per-chunk MAC is reseeded from the IV. MetaMac is
+    verified only in `finish()`; a mismatch returns
+    `Error::ChecksumMismatch`.
+    `download_to_file` writes a sibling temporary file and atomically renames
+    it over the destination only after EOF, MetaMac verification and flush;
+    any failure or cancellation removes the temporary file and leaves the
+    destination untouched. There is no Range request or resumable download
+    today.
+  - **Stage 1 - in-session upload resume (M9 first).** Evaluate resuming
+    accepted packs within the same process and session, reusing the reserved
+    upload URL, file key, IV, cipher/pack position and completion handle once
+    the server confirms an accepted pack boundary. This stage needs no
+    persistence format and no cross-process serialization; its public API
+    and progress semantics are defined in M9 task slices after Q-004.
+  - **Stage 2 - persisted upload checkpoints (M9 second, if Stage 1 is
+    viable).** Evaluate cross-process checkpoints separately. A checkpoint is
+    secret-bearing state: temporary upload URL, file key, IV, MetaMac or
+    sufficient cipher state, completion handle once issued, accepted offset
+    and pack boundaries, target parent/attributes and session identity.
+    Persistence requires an explicit opt-in encrypted export/import contract
+    or a consumer-supplied secret store, with authenticated encryption,
+    versioning, zeroization and redaction; do not add direct
+    `Serialize`/`Deserialize` to `LogonSessionToken`, `AuthInfos` or other
+    secret types. A checkpoint must not fabricate a `node_id` before `p`;
+    resuming after an uncertain `p` requires proven completion semantics to
+    avoid duplicate nodes.
+  - **Stage 3 - download resume (gated).** Do not slice download-resume
+    implementation until Q-004 verifies server Range support and a safe
+    cipher/MetaMac continuation design is accepted. Resume must preserve the
+    exact AES-CTR block counter position (or the accumulated block count that
+    determines it) and the per-chunk/file-MAC state at a chunk boundary;
+    restarting at a chunk boundary alone is insufficient because the CTR
+    counter does not reset there. Final MetaMac verification stays mandatory,
+    and atomic destination replacement and temporary-file cleanup are
+    preserved. Until then, restart downloads from byte 0.
+  - **Cross-cutting constraints.** Offline deterministic tests remain
+    mandatory (D-015); live probes are owner-run and never part of tests, CI
+    or the gate. New state types must redact URLs, keys, MetaMacs and
+    completion handles in `Debug`/errors, zeroize owned secrets and log no
+    secret material. `TransferProgress` remains a pure byte-count snapshot
+    (D-016; no throughput/ETA); any resume progress behavior is decided in the
+    M9 task slice. Existing method signatures and whole-transfer retry
+    behavior stay unchanged until that slice is accepted.
+- **Consequences:** Q-004 records the wire questions blocking M9 slicing
+  beyond in-session upload design; resolved answers move into this decision
+  and any superseding contract. D-018 remains the milestone sequence, with
+  downloads deferred behind evidence rather than assumed protocol support.
+  The existing `FileCipher` module comment and `crypto.md` state that the
+  block counter restarts per chunk; that description is inaccurate and needs
+  a separate docs follow-up outside T-135.
