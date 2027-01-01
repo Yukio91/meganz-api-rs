@@ -984,3 +984,39 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** CI-only task; no version bump or changelog entry. Fetching the
   advisory database needs network in CI, while all crate tests and the local
   gate stay offline.
+
+### T-135 - Record resumable transfer contract and staging decision
+
+- **Status:** done. Canon: commit `6d72cbe` adds D-019 and Q-004 with the
+  upload/download flow analysis, staged in-session then persisted upload
+  resume, gated download resume and owner-run probe list; gate
+  `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `docs/DECISIONS.md` (add D-019), `docs/OPEN-QUESTIONS.md` when
+  wire behavior needs an owner-run probe, and
+  `.opencode/skills/meganz-api-rs/references/protocol.md` or `endpoints.md`
+  only for factual protocol notes. Docs/research only; no `src/`, `tests/`,
+  `examples/`, manifest or CI changes. No version bump or changelog entry.
+- **Acceptance:**
+  - D-019 analyses the current upload flow (`u` temporary URL, encrypted pack
+    POSTs, completion `p`, no node handle before `p`, secret URL/file
+    key/IV/MetaMac/completion state) and download flow (per-chunk file
+    cipher, MetaMac verification, atomic file behavior), and records a staged
+    contract for resumable transfers.
+  - The decision stages uploads first: in-session resume of accepted packs is
+    evaluated separately from persisted cross-process checkpoints; any
+    persisted state defines secret handling/encryption/zeroization and does
+    not add direct `Serialize`/`Deserialize` to secret types or assume a
+    `node_id` before `p`. Download resume is gated on verified server range
+    support and cipher/MetaMac continuation feasibility.
+  - Concrete wire questions that need an owner-run live probe (for example
+    temporary upload URL lifetime/reuse, range responses, server behavior
+    after partial packs) are listed, with unresolved items recorded in
+    `docs/OPEN-QUESTIONS.md`; no live test, account or secret enters the
+    repository.
+  - No public API or code is added; protocol reference notes, if updated,
+    stay factual and secret-free. fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Blocks M9 slicing and shares decision files with T-136. Offline
+  tests remain mandatory per D-015; manual live probes are owner-run.
