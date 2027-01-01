@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived. M8 (T-133..T-137) is sliced below
-> as planned; no task is in flight.
+> **Gate:** M0-M7 are complete and archived. M8 is in progress on
+> feat/security-policy (T-133).
 
 ## Board
 
@@ -54,7 +54,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
 | T-132 | M7 | Remove stale dead_code allowances and archived-task comments | done | - |
-| T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | planned | - |
+| T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | in-progress | - |
 | T-134 | M8 | Add dependency advisory scanning to CI | planned | - |
 | T-135 | M8 | Record resumable transfer contract and staging decision | planned | - |
 | T-136 | M8 | Record server-client notification contract decision | planned | T-135 |
@@ -103,7 +103,7 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-133 - Add SECURITY.md vulnerability disclosure policy
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/security-policy).
 - **Milestone:** M8.
 - **Blocker:** -.
 - **Scope:** `SECURITY.md` (new), `README.md` (security-policy link only).
