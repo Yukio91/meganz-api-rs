@@ -13,8 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived. M8 is in progress on
-> feat/folder-link-mfa-examples (T-137).
+> **Gate:** M0-M8 are complete and archived (no task in flight).
 
 ## Board
 
@@ -58,7 +57,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-134 | M8 | Add dependency advisory scanning to CI | done | - |
 | T-135 | M8 | Record resumable transfer contract and staging decision | done | - |
 | T-136 | M8 | Record server-client notification contract decision | done | T-135 |
-| T-137 | M8 | Add folder-link and MFA examples | in-progress | T-133 |
+| T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
 
 ## M0 task details
 
@@ -101,38 +100,5 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133, T-134, T-135 and T-136 are completed and archived in
+T-133, T-134, T-135, T-136 and T-137 are completed and archived in
 `docs/TASKS-ARCHIVE.md`.
-
-### T-137 - Add folder-link and MFA examples
-
-- **Status:** in-progress (branch: feat/folder-link-mfa-examples).
-- **Milestone:** M8.
-- **Blocker:** T-133 (shared `README.md` sequencing).
-- **Scope:** `examples/folder_link.rs`, `examples/mfa_login.rs`,
-  `examples/download_progress.rs` only for an optional consumer-side rate
-  example, and `README.md` (examples list only). Examples/docs only; no
-  library API, manifest or CI workflow changes; the existing
-  `cargo check --examples --all-features` job must cover the new examples.
-  No version bump or changelog entry.
-- **Acceptance:**
-  - `examples/folder_link.rs` demonstrates exporting a folder public link
-    from an authenticated session and resolving a folder link to nodes with
-    an anonymous session (or explicit environment-selected modes), taking
-    credentials/links only from arguments or environment variables. Any
-    exported link is written only as explicit command output, never in
-    errors/logs; warnings state that links embed secret keys, and no real
-    link or credential is embedded.
-  - `examples/mfa_login.rs` demonstrates login with `MEGA_EMAIL`,
-    `MEGA_PASSWORD` and `MEGA_MFA_CODE` through `login_with_mfa` and logs out
-    cleanly, printing no credentials, MFA codes, session tokens or links.
-  - `README.md` lists both examples near the existing example links without
-    claiming live coverage; both compile under
-    `cargo check --examples --all-features`, and no test, gate step or CI job
-    executes them against a live endpoint.
-  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
-    print `GATE PASSED`.
-- **Notes:** Optional: extend `examples/download_progress.rs` with a
-  consumer-side throughput/ETA calculation from timestamped snapshots without
-  changing `TransferProgress` or D-016. Folder-link operations require an
-  active session per D-007.

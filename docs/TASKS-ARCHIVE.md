@@ -1051,3 +1051,39 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
     clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
     `GATE PASSED`.
 - **Notes:** Blocks M10 slicing; M10 is scheduled after M9 under D-018.
+
+### T-137 - Add folder-link and MFA examples
+
+- **Status:** done. Canon: commit `5e82999` adds `examples/folder_link.rs`,
+  `examples/mfa_login.rs`, consumer-side throughput/ETA in
+  `examples/download_progress.rs` and README example links; examples compile
+  with `cargo check --examples --all-features`; gate `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** T-133 (shared `README.md` sequencing).
+- **Scope:** `examples/folder_link.rs`, `examples/mfa_login.rs`,
+  `examples/download_progress.rs` only for an optional consumer-side rate
+  example, and `README.md` (examples list only). Examples/docs only; no
+  library API, manifest or CI workflow changes; the existing
+  `cargo check --examples --all-features` job must cover the new examples.
+  No version bump or changelog entry.
+- **Acceptance:**
+  - `examples/folder_link.rs` demonstrates exporting a folder public link
+    from an authenticated session and resolving a folder link to nodes with
+    an anonymous session (or explicit environment-selected modes), taking
+    credentials/links only from arguments or environment variables. Any
+    exported link is written only as explicit command output, never in
+    errors/logs; warnings state that links embed secret keys, and no real
+    link or credential is embedded.
+  - `examples/mfa_login.rs` demonstrates login with `MEGA_EMAIL`,
+    `MEGA_PASSWORD` and `MEGA_MFA_CODE` through `login_with_mfa` and logs out
+    cleanly, printing no credentials, MFA codes, session tokens or links.
+  - `README.md` lists both examples near the existing example links without
+    claiming live coverage; both compile under
+    `cargo check --examples --all-features`, and no test, gate step or CI job
+    executes them against a live endpoint.
+  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
+    print `GATE PASSED`.
+- **Notes:** Optional: extend `examples/download_progress.rs` with a
+  consumer-side throughput/ETA calculation from timestamped snapshots without
+  changing `TransferProgress` or D-016. Folder-link operations require an
+  active session per D-007.
