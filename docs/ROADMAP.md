@@ -107,7 +107,7 @@ the gate print `GATE PASSED`.
 
 All M7 tasks T-132 are complete and archived, and the exit criteria are met.
 
-## M8 - Security policy, protocol decisions and examples (planned)
+## M8 - Security policy, protocol decisions and examples (done)
 
 Post-0.2.0 preparation without public API, wire-format or runtime behavior
 changes: add a security policy, scan dependencies for advisories in CI, record
@@ -124,6 +124,10 @@ owner-run probes; compile-checked examples cover folder-link export/resolution
 and MFA login without embedded credentials or live tests; public API, wire
 formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
 tests, rustdoc and the gate print `GATE PASSED`.
+
+All M8 tasks T-133..T-137 are complete and archived, and the exit criteria
+are met. Enabling GitHub Private Vulnerability Reporting, live protocol
+probes and publishing remain owner actions.
 
 ## Later direction (unsliced)
 
