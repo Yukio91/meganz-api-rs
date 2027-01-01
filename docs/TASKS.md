@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived. M8 is in progress on feat/audit-ci
-> (T-134).
+> **Gate:** M0-M7 are complete and archived. M8 (T-133..T-137) is sliced below;
+> no task is in flight.
 
 ## Board
 
@@ -55,7 +55,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
 | T-132 | M7 | Remove stale dead_code allowances and archived-task comments | done | - |
 | T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | done | - |
-| T-134 | M8 | Add dependency advisory scanning to CI | in-progress | - |
+| T-134 | M8 | Add dependency advisory scanning to CI | done | - |
 | T-135 | M8 | Record resumable transfer contract and staging decision | planned | - |
 | T-136 | M8 | Record server-client notification contract decision | planned | T-135 |
 | T-137 | M8 | Add folder-link and MFA examples | planned | T-133 |
@@ -101,34 +101,7 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133 is completed and archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-134 - Add dependency advisory scanning to CI
-
-- **Status:** in-progress (branch: feat/audit-ci).
-- **Milestone:** M8.
-- **Blocker:** -.
-- **Scope:** `.github/workflows/ci.yml` or a new
-  `.github/workflows/audit.yml`, and an optional `deny.toml` when
-  `cargo-deny` is chosen. CI only; no `Cargo.toml`/`Cargo.lock` dependency
-  updates unless a reported vulnerability requires a minimal fix, in which
-  case the task report records the change and any version implication. No
-  public API or runtime behavior change.
-- **Acceptance:**
-  - A dedicated job scans `Cargo.lock` for RustSec advisories using a pinned
-    `cargo-audit` or `cargo-deny` version on push, pull request and a weekly
-    schedule; it needs no secrets and has no `continue-on-error` or silent
-    ignore list.
-  - Tool installation uses a pinned version or a full commit-pinned action,
-    not an unpinned latest install.
-  - The scan passes on the branch. Any current advisory is either fixed
-    minimally or reported to the owner without being silently suppressed.
-  - Existing fmt, clippy, test, doc, example, MSRV and lockfile-free consumer
-    jobs are unchanged; fmt, clippy, tests, rustdoc and
-    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
-- **Notes:** CI-only task; no version bump or changelog entry. Fetching the
-  advisory database needs network in CI, while all crate tests and the local
-  gate stay offline.
+T-133 and T-134 are completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-135 - Record resumable transfer contract and staging decision
 

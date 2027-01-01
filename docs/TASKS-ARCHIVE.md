@@ -954,3 +954,33 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** Keeping the contact channel in GitHub settings avoids publishing
   a personal address in repository text. Enabling Private Vulnerability
   Reporting, tagging and publishing remain owner actions.
+
+### T-134 - Add dependency advisory scanning to CI
+
+- **Status:** done. Canon: commit `685221b` adds `.github/workflows/audit.yml`
+  with pinned cargo-audit 0.23.0 scanning `Cargo.lock` on push, pull request
+  and weekly schedule; local scan of 173 dependencies with `--deny warnings`
+  passed; gate `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `.github/workflows/ci.yml` or a new
+  `.github/workflows/audit.yml`, and an optional `deny.toml` when
+  `cargo-deny` is chosen. CI only; no `Cargo.toml`/`Cargo.lock` dependency
+  updates unless a reported vulnerability requires a minimal fix, in which
+  case the task report records the change and any version implication. No
+  public API or runtime behavior change.
+- **Acceptance:**
+  - A dedicated job scans `Cargo.lock` for RustSec advisories using a pinned
+    `cargo-audit` or `cargo-deny` version on push, pull request and a weekly
+    schedule; it needs no secrets and has no `continue-on-error` or silent
+    ignore list.
+  - Tool installation uses a pinned version or a full commit-pinned action,
+    not an unpinned latest install.
+  - The scan passes on the branch. Any current advisory is either fixed
+    minimally or reported to the owner without being silently suppressed.
+  - Existing fmt, clippy, test, doc, example, MSRV and lockfile-free consumer
+    jobs are unchanged; fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** CI-only task; no version bump or changelog entry. Fetching the
+  advisory database needs network in CI, while all crate tests and the local
+  gate stay offline.
