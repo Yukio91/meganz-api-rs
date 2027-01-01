@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the M8 docs follow-up T-139 is
-> sliced below and no task is in flight.
+> **Gate:** M0-M8 are complete and archived; the docs follow-up T-139 is in
+> progress on feat/docs-cipher-notes.
 
 ## Board
 
@@ -60,7 +60,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-136 | M8 | Record server-client notification contract decision | done | T-135 |
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
-| T-139 | M8 | Correct file cipher docs and SDK packet notes | planned | - |
+| T-139 | M8 | Correct file cipher docs and SDK packet notes | in-progress | - |
 
 ## M0 task details
 
@@ -108,7 +108,7 @@ T-133, T-134, T-135, T-136, T-137 and T-138 are completed and archived in
 
 ### T-139 - Correct file cipher docs and SDK packet notes
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/docs-cipher-notes).
 - **Milestone:** M8 (post-completion docs follow-up).
 - **Blocker:** -.
 - **Scope:** `src/crypto/file_cipher.rs` (module comment only),
