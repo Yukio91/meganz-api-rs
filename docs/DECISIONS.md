@@ -532,6 +532,80 @@ wire format or workflow rule.
     (D-016; no throughput/ETA); any resume progress behavior is decided in the
     M9 task slice. Existing method signatures and whole-transfer retry
     behavior stay unchanged until that slice is accepted.
+- **Reference SDK addendum (MEGA SDK master, not live-verified).** The
+  following records how the MEGA SDK reference client implements transfer
+  retry and resume. It is research context for Q-004 only: none of it was
+  observed against a live server, and it does not change the current flows,
+  staged scope or safe defaults above.
+  - **Upload reservation (`u`).** The SDK sends `u` with `ssl=2`, `v=3`,
+    `s=<size>` and optional `t` (target folder handles or target email); the
+    response supplies one temporary URL in `p` for HTTP uploads plus `ip`
+    address hints. The SDK caches that URL on the transfer and reuses it for
+    every pack POST of the attempt. The crate currently sends only
+    `{"a":"u","s":size}`.
+  - **Pack POST format and responses.** A pack is POSTed to
+    `<tempurl>/<offset>?d=<base64 of the XOR-CRC of the pack ciphertext>`
+    (the CRC is computed over the encrypted pack, not the plaintext). A
+    one-byte `0` body acknowledges a non-final pack; a 36-byte
+    (`UPLOADTOKENLEN`) body is the final upload token used as the binary `h`
+    value in `p`. Any other numeric body is an error code. There is no
+    offset-query request in the SDK; the client tracks the confirmed
+    position from acknowledgements. The crate currently expects a
+    base64-encoded 27-byte completion handle sent as `h`; the live server's
+    token encoding and length need a probe before any reuse.
+  - **Pack errors, retries and restarts.** A `-14` (`API_EKEY`) pack body
+    retries the same pack request after incrementing an error counter and
+    hands the transfer to the normal transfer-failure path once the counter
+    exceeds 4. A `-4` (`DAEMON_EFAILED`) pack body restarts the upload: the
+    SDK clears the URL, chunk MACs and upload token, resets the position and
+    progress to zero, requests a fresh `u` URL and keeps the transfer key
+    and CTR IV, so the same ciphertext is re-sent from byte 0. Other numeric
+    pack errors pass that code to the transfer failure path, which follows
+    the normal retry policy. A completion token arriving with incomplete
+    chunk-MAC coverage triggers the same full restart. Transport errors and
+    HTTP `429`/`503` back off and retry the request; HTTP `403`/`404`
+    discard the URL and restart; HTTP `509` reports overquota; status 0
+    re-prepares the request.
+  - **Upload URL lifetime.** The SDK discards temporary URLs after
+    `TEMPURL_TIMEOUT_TS` of 172500 s (~47.9 h) without transfer activity;
+    for PUT this clears chunk MACs, upload token and position, so the upload
+    restarts from byte 0 with a fresh `u` URL and the same key/IV.
+  - **Completion request (`p`) and errors.** The SDK sends `p` with `v=4`,
+    `sm=1`, parent `t` and an `n` array entry carrying `h` (upload token),
+    `t=0`, `a` (encrypted attributes) and `k` (encrypted file key). The
+    response may contain an `e` field with a sparse array or object of
+    per-node error codes (`[]` means success) and an optional `fh` mapping.
+    The SDK does not automatically retry `p` with the same upload token. A
+    `p` failure with `-9` (`API_ENOENT`, storage server unavailable) while
+    no temporary URL is held and the upload fail count is below 16 defers
+    the transfer and re-uploads from scratch with a fresh `u` URL. Whether
+    the live server accepts a repeated `p` with the same token, whether
+    completion handles expire or can be reused, and whether there is a
+    duplicate-safe way to find an already created node remain open.
+  - **Download ranges and URL refresh.** The SDK does not send an HTTP
+    `Range` header. It requests `<tempurl>/<start>-<end>` with an inclusive
+    end suffix, reuses one `g` URL for the chunks of a transfer, and
+    re-issues `g` when the URL is discarded. For GET, an idle timeout of
+    172500 s or a position of zero discards the URL without clearing
+    position or chunk MACs, so the next request resumes from the confirmed
+    position with a new `g` URL. Each response must deliver exactly the
+    requested byte count; a short or long response is treated as an
+    `Invalid chunk size` read error and retried. A size returned by `g` that
+    differs from the known node size updates the transfer size and emits a
+    node-size-mismatch event. Whether the live server supports HTTP `Range`
+    and which status codes or headers it returns remain open.
+  - **Cipher continuation and MetaMac.** The SDK derives the AES-CTR block
+    counter from the absolute file position (`pos / 16`), not from the
+    chunk start, so a resumed request can continue at any 16-byte-aligned
+    position, including inside a partially downloaded chunk. Per chunk it
+    keeps a MAC value, a partial byte offset and a finished flag; finished
+    chunks can be condensed into a folded prefix. The chunk MAC map is
+    serialized in the SDK transfer cache and the final folded MAC is
+    compared with the node MetaMac, with a mismatch clearing chunk MACs and
+    failing as `API_EKEY`. There is no separate whole-file hash on the wire.
+    Whether the encrypted object and URL stay immutable and how the server
+    treats truncated or oversized responses beyond the length check remain
+    live-probe questions.
 - **Consequences:** Q-004 records the wire questions blocking M9 slicing
   beyond in-session upload design; resolved answers move into this decision
   and any superseding contract. D-018 remains the milestone sequence, with
@@ -636,6 +710,72 @@ wire format or workflow rule.
     local tree cache with incremental apply. Offline deterministic loopback
     tests remain mandatory (D-015); live probes are owner-run, outside tests,
     CI and the gate.
+- **Reference SDK addendum (MEGA SDK master, not live-verified).** The
+  following adds implementation detail from the MEGA SDK reference client to
+  the facts above; where it refines the summary facts (`i` as a per-session
+  client-instance id and `isn` as an interim cursor), it reflects the SDK
+  source. It is research context for Q-005 only and does not change the M10
+  contract or safe defaults.
+  - **Poll request URL and authentication.** The SDK sends an empty POST to
+    `wsc?sn=<cursor>&isn=1&h=1` under the API root. Account sessions append
+    `&sid=<base64(session id)>`; folder-link sessions append `&n=<public
+    folder handle>` and suppress both `sid` and write auth. Password-manager
+    and VPN client types additionally request partial action packets;
+    ordinary account clients do not. If the previous response carried `w`,
+    the SDK uses that URL as the base for the next poll request and appends
+    the same query/auth suffix. Whether anonymous, MFA and business sessions
+    behave the same and whether folder-link polling is safe remain open.
+  - **`w` handling.** `w` overwrites the SDK's alternate poll URL; it is
+    cleared on session reset, logout or catch-up switch. A response with
+    HTTP 500 on the `w` URL is logged as a dedicated event and then follows
+    the normal HTTP failure/backoff path. The lifetime of `w` and the
+    conditions under which the server rotates or drops it are not defined
+    by the SDK.
+  - **Cursor stop and backoff rules.** `sn` is stored as an 8-byte handle
+    encoded in base64; `f` supplies the initial cursor and each ordinary
+    batch ends with `sn`. On HTTP 200 the SDK stops the channel and clears
+    the cursor for `-15` (`API_ESID`), folder-link `-9` (`API_ENOENT`), `-6`
+    (`API_ETOOMANY`, followed by a forced `fetchnodes(nocache=true)`), and
+    an unrecognized or non-JSON body. An SSL validation failure in the
+    failure state also stops the channel unless SSL retry is enabled.
+    `-3`/`-4` keep the cursor and retry after backoff; `-16` reports the
+    account blocked and blocks the client. HTTP failures, including 500,
+    clear the request and retry with capped exponential backoff while the
+    channel is active. Behavior for old, foreign or missing cursors is not
+    described and remains open.
+  - **Timeouts and heartbeats.** The SDK allows 20 s (200 ds) before any
+    response bytes arrive and 40 s (400 ds) once a `wsc` response has
+    started; any HTTP 1xx, including 103 heartbeats, refreshes the last-data
+    timestamp. On timeout the request is reset and retried with backoff. The
+    general request timeout is 120 s and the network timeout 600 s. The SDK
+    comment mentions roughly 10 s server heartbeats, while the pre-response
+    timeout constant is 20 s; the server's actual heartbeat cadence and idle
+    hold time remain live-probe questions.
+  - **`ir`, `st` and `isn`.** `ir:1` marks that more action-packet batches
+    follow; the SDK uses it for spoonfeeding during `f` but notes that the
+    mechanism is unreliable for `-6` catch-up. `st` orders action packets
+    against in-flight client-server commands and can be ignored by a
+    consumer that does not interleave its own commands. `isn` is an interim
+    cursor: the SDK applies it only after composite operations complete (`d`
+    plus `t` for a move, `s` plus `t` for a new share) and otherwise waits;
+    `sn` remains the committed cursor.
+  - **Self-originating packets and composite operations.** The `i` field is
+    compared with the SDK's random per-session client-instance id, not the
+    account session id; matching packets are skipped except `d` and `t`
+    (kept for move compatibility). Node-affecting families include `t`
+    (addition), `u` (update), `d` (deletion, with `m:1` marking a move
+    operation) and `s`/`s2` (share changes); after `s` the SDK merges new
+    share keys, and `^!keys` updates go through its key manager. A single
+    logical change can span multiple packets or batches, so event consumers
+    must treat the stream as coalescible invalidations.
+  - **Malformed or truncated responses.** In streaming mode the SDK logs
+    `Incompleted SC response` when the last transport part arrives before
+    the JSON completes and `Superfluous SC response` when the JSON finishes
+    before the last transport part; both clear the parser and reset the poll
+    request. Malformed JSON in streaming mode also clears the parser and
+    resets the request, whereas a non-JSON HTTP 200 body goes through the
+    error handler above and stops the channel. The crate does not implement
+    `wsc` yet.
 - **Consequences:** Q-005 lists the wire unknowns that block M10 slicing
   beyond this contract. Safe default until answered: no event channel in the
   crate; consumers keep refetching nodes explicitly. Resolved answers move
