@@ -1,9 +1,12 @@
 //! MEGA file content cipher (AES-CTR variant with condensed chunk MACs).
 //!
 //! Mirrors `MegaAesCtrStream` from MegaApiClient: chunks start at fixed
-//! positions (128 KiB increments for the first MiB, then 1 MiB steps), the
-//! block counter restarts at zero for every chunk, and every chunk is MACed
-//! with AES-ECB; the MACs are condensed into the 8-byte MetaMac.
+//! positions (128 KiB increments for the first MiB, then 1 MiB steps). The
+//! AES-CTR block counter runs continuously across the whole file (derived
+//! from the absolute block position), while each chunk's AES-ECB MAC state
+//! is re-seeded from the IV at the chunk boundary and the finished chunk MAC
+//! is folded into the file MAC; the file MAC is condensed into the 8-byte
+//! MetaMac.
 
 use crate::crypto::AesKey;
 use crate::error::Error;

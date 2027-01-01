@@ -610,9 +610,9 @@ wire format or workflow rule.
   beyond in-session upload design; resolved answers move into this decision
   and any superseding contract. D-018 remains the milestone sequence, with
   downloads deferred behind evidence rather than assumed protocol support.
-  The existing `FileCipher` module comment and `crypto.md` state that the
-  block counter restarts per chunk; that description is inaccurate and needs
-  a separate docs follow-up outside T-135.
+  The existing `FileCipher` module comment and `crypto.md` described the
+  block counter as restarting per chunk; T-139 corrects that wording without
+  changing the cipher contract.
 
 ## D-020 - Server-client notification contract and staging
 

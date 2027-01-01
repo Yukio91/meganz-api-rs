@@ -125,7 +125,8 @@ Endpoint payloads for nodes, links and transfers live in
 
 ## Server-client events (`sc`/`wsc`)
 
-Verified SDK facts behind D-020 and Q-005; not implemented in 0.2.0.
+SDK reference behavior behind D-020 and Q-005 (not live-verified); not
+implemented in 0.2.0.
 
 - Requires an authenticated account session. The SDK long-polls with an
   empty POST to the API root's `wsc?sn=<cursor>&isn=1&h=1&sid=<session id>`;
@@ -137,8 +138,12 @@ Verified SDK facts behind D-020 and Q-005; not implemented in 0.2.0.
   follow), `a` (action packet array), `sn` (new cursor, base64 8-byte
   handle, last field). `f` responses also carry `sn`, which the current
   `GetNodesResponse` ignores. The `sc?c=50` user-alert channel is separate.
-- Action packet: `a` (type) first; optional `i` originating session id,
-  `isn` (ignored by the SDK) and `st` opaque sequence tag. Node/share
+- Action packet: `a` (type) first; optional `i` originating client-instance
+  id (the SDK matches it against a random per-session client id, not the
+  account session id, and skips self-originating packets except `d`/`t`),
+  optional `isn` interim cursor (the SDK applies it only after composite
+  move `d`+`t` or new-share `s`+`t` pairs complete) and `st` opaque sequence
+  tag ordering packets against in-flight client commands. Node/share
   families: `t` add node, `u` update node (`n` handle, optional `u` owner,
   `at` encrypted attributes, `ts` timestamp), `d` delete node, `s`/`s2`
   share change. Other families carry contacts, attributes, links, account,
