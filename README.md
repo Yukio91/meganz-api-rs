@@ -218,6 +218,13 @@ repository or CI:
 4. Verify the crates.io and docs.rs pages and the GitHub release/tag after
    propagation.
 
+## Security
+
+Report security vulnerabilities privately through GitHub Private Vulnerability
+Reporting as described in [`SECURITY.md`](SECURITY.md). Do not open a public
+issue for security problems, and do not include real credentials, session ids
+or private links with keys in reports.
+
 ## Contributing workflow
 
 The repository is developed with a task board and three agent roles:
