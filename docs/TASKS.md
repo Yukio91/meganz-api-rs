@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M7 are complete and archived. M8 (T-133..T-137) is sliced below;
-> no task is in flight.
+> **Gate:** M0-M7 are complete and archived. M8 is in progress on
+> feat/folder-link-mfa-examples (T-137).
 
 ## Board
 
@@ -58,7 +58,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-134 | M8 | Add dependency advisory scanning to CI | done | - |
 | T-135 | M8 | Record resumable transfer contract and staging decision | done | - |
 | T-136 | M8 | Record server-client notification contract decision | done | T-135 |
-| T-137 | M8 | Add folder-link and MFA examples | planned | T-133 |
+| T-137 | M8 | Add folder-link and MFA examples | in-progress | T-133 |
 
 ## M0 task details
 
@@ -106,7 +106,7 @@ T-133, T-134, T-135 and T-136 are completed and archived in
 
 ### T-137 - Add folder-link and MFA examples
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/folder-link-mfa-examples).
 - **Milestone:** M8.
 - **Blocker:** T-133 (shared `README.md` sequencing).
 - **Scope:** `examples/folder_link.rs`, `examples/mfa_login.rs`,
