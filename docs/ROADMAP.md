@@ -113,7 +113,7 @@ Post-0.2.0 preparation without public API, wire-format or runtime behavior
 changes: add a security policy, scan dependencies for advisories in CI, record
 protocol decisions for resumable transfers and server-client notifications,
 and add examples for existing folder-link and MFA flows. Tasks: T-133, T-134,
-T-135, T-136, T-137.
+T-135, T-136, T-137, plus the post-completion docs addendum T-138.
 
 **Exit criteria:** `SECURITY.md` documents private vulnerability reporting
 without a personal address and is linked from README; CI runs a pinned
@@ -126,8 +126,9 @@ formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
 tests, rustdoc and the gate print `GATE PASSED`.
 
 All M8 tasks T-133..T-137 are complete and archived, and the exit criteria
-are met. Enabling GitHub Private Vulnerability Reporting, live protocol
-probes and publishing remain owner actions.
+are met. T-138 is a docs-only addendum recording MEGA SDK reference findings
+in D-019 and D-020. Enabling GitHub Private Vulnerability Reporting, live
+protocol probes and publishing remain owner actions.
 
 ## Later direction (unsliced)
 
