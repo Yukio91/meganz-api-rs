@@ -13,8 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the docs follow-up T-139 is in
-> progress on feat/docs-cipher-notes.
+> **Gate:** M0-M8 are complete and archived (no task in flight).
 
 ## Board
 
@@ -60,7 +59,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-136 | M8 | Record server-client notification contract decision | done | T-135 |
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
-| T-139 | M8 | Correct file cipher docs and SDK packet notes | in-progress | - |
+| T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
 
 ## M0 task details
 
@@ -103,40 +102,5 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133, T-134, T-135, T-136, T-137 and T-138 are completed and archived in
-`docs/TASKS-ARCHIVE.md`.
-
-### T-139 - Correct file cipher docs and SDK packet notes
-
-- **Status:** in-progress (branch: feat/docs-cipher-notes).
-- **Milestone:** M8 (post-completion docs follow-up).
-- **Blocker:** -.
-- **Scope:** `src/crypto/file_cipher.rs` (module comment only),
-  `.opencode/skills/meganz-api-rs/references/crypto.md`,
-  `.opencode/skills/meganz-api-rs/references/protocol.md`,
-  `docs/DECISIONS.md` (D-019 consequences note only) and `docs/ROADMAP.md`
-  (M8 task list and completion note). Comments/docs only; no code behavior,
-  public API, wire format, test, manifest, CI, version or changelog changes.
-  No live probes or secrets.
-- **Acceptance:**
-  - The `file_cipher.rs` module comment and the skill `crypto.md` section
-    no longer claim that the AES-CTR block counter restarts per chunk; they
-    state that the counter runs continuously across the whole file while
-    the per-chunk AES-ECB MAC is re-seeded at chunk boundaries and chunk
-    MACs are folded into the file MAC and MetaMac. Behavior and tests stay
-    unchanged.
-  - `.opencode/skills/meganz-api-rs/references/protocol.md` describes `i`
-    as the originating client-instance id (self-originating packets are
-    skipped except `d`/`t`) and `isn` as an interim cursor applied only
-    after composite move/share pairs complete, labeled as SDK reference
-    behavior (not live-verified); Q-005 open questions and safe defaults
-    stay unchanged.
-  - D-019 no longer says the inaccurate counter wording still needs a
-    follow-up; it points to this correction without changing the accepted
-    contract.
-  - Change is docs/comments only and non-secret; fmt, clippy, tests,
-    rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
-    `GATE PASSED`.
-- **Notes:** Follow-up to D-019 and T-138 review findings; no product code
-  or API change. Live transfer and event probes remain Q-004/Q-005 owner
-  actions.
+T-133, T-134, T-135, T-136, T-137, T-138 and T-139 are completed and
+archived in `docs/TASKS-ARCHIVE.md`.

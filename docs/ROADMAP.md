@@ -126,7 +126,7 @@ and MFA login without embedded credentials or live tests; public API, wire
 formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
 tests, rustdoc and the gate print `GATE PASSED`.
 
-All M8 tasks T-133..T-138 are complete and archived, and the exit criteria
+All M8 tasks T-133..T-139 are complete and archived, and the exit criteria
 are met. T-138 records the MEGA SDK reference findings in D-019 and D-020;
 T-139 corrects stale cipher comments and SDK packet notes. Enabling GitHub
 Private Vulnerability Reporting, live protocol probes and publishing remain
