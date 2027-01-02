@@ -13,8 +13,8 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the post-completion docs follow-up
-> T-140 is sliced below and no task is in flight.
+> **Gate:** M0-M8 are complete and archived; the docs follow-up T-140 is in
+> progress on feat/pvr-docs-wording.
 
 ## Board
 
@@ -61,7 +61,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
 | T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
-| T-140 | M8 | Refresh security policy and roadmap PVR wording | planned | - |
+| T-140 | M8 | Refresh security policy and roadmap PVR wording | in-progress | - |
 
 ## M0 task details
 
@@ -109,7 +109,7 @@ archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-140 - Refresh security policy and roadmap PVR wording
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/pvr-docs-wording).
 - **Milestone:** M8 (post-completion docs follow-up).
 - **Blocker:** -.
 - **Scope:** `SECURITY.md` (reporting section only), `docs/ROADMAP.md` (M8
