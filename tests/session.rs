@@ -716,6 +716,29 @@ async fn crypto_failure_during_login_does_not_commit_state() {
 }
 
 #[tokio::test]
+async fn logout_accepts_api_ok_zero_scalar_and_array() {
+    for response in ["0", "[0]"] {
+        let server = MockServer::start(vec![http_json(response)]).await;
+        let client = server.client();
+        let cancel = CancellationToken::new();
+        let token = LogonSessionToken::new("restored-sid", [0x66u8; 16]);
+        client.login_with_token(&token).expect("restore token");
+
+        client
+            .logout(&cancel)
+            .await
+            .expect("API_OK sml response must succeed");
+
+        assert!(!client.is_logged_in());
+        assert!(matches!(client.recovery_key(), Err(Error::NotLoggedIn)));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].action(), "sml");
+        assert_eq!(requests[0].query_param("sid"), Some("restored-sid"));
+    }
+}
+
+#[tokio::test]
 async fn logout_failure_or_cancellation_preserves_session_until_success() {
     let key = [0x55u8; 16];
     let server = MockServer::start(vec![http_json("[-15]"), http_json(r#"[{}]"#)]).await;
