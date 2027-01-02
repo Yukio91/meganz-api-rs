@@ -13,8 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the post-completion protocol
-> bug fix T-141 is in progress on feat/logout-api-ok-zero.
+> **Gate:** M0-M8 are complete and archived (no task in flight).
 
 ## Board
 
@@ -62,7 +61,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
 | T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
 | T-140 | M8 | Refresh security policy and roadmap PVR wording | done | - |
-| T-141 | M8 | Accept API_OK zero responses in envelope decoding | in-progress | - |
+| T-141 | M8 | Accept API_OK zero responses in envelope decoding | done | - |
 
 ## M0 task details
 
@@ -105,37 +104,5 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133, T-134, T-135, T-136, T-137, T-138, T-139 and T-140 are completed and
-archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-141 - Accept API_OK zero responses in envelope decoding
-
-- **Status:** in-progress (branch: feat/logout-api-ok-zero).
-- **Milestone:** M8 (post-completion protocol bug fix).
-- **Blocker:** -.
-- **Scope:** `src/protocol/envelope.rs` (treat MEGA API_OK result code `0`
-  as success), `tests/session.rs` (regression tests for `sml` logout),
-  `Cargo.toml` and `Cargo.lock` (version `0.2.0` -> `0.2.1`),
-  `CHANGELOG.md` (top 0.2.1 section),
-  `.opencode/skills/meganz-api-rs/references/protocol.md` (envelope and
-  logout notes), `docs/ROADMAP.md` (M8 task list and completion note),
-  `docs/TASKS.md` and `docs/TASKS-ARCHIVE.md` (T-141 row, section and archive
-  entry only). No public API signature changes, no live probes, secrets or
-  machine-local paths.
-- **Acceptance:**
-  - `decode_response` accepts scalar `0` and array `[0]` as API_OK and
-    returns JSON `0`; empty/null bodies remain retryable `-3`, negative
-    scalar/array codes remain `Error::Api`, and out-of-range or malformed
-    shapes remain `Error::UnexpectedResponse`.
-  - Authenticated `logout` succeeds against a loopback mock whose `sml`
-    response is scalar `0` or `[0]`, clears the local session and preserves
-    the existing failure/cancellation behavior; the regression test fails
-    before the fix.
-  - Version `0.2.1` and a matching `CHANGELOG.md` top section record the fix;
-    protocol reference notes API_OK zero success for actions such as `sml`.
-  - Change is secret-free; fmt, clippy, tests, rustdoc and
-    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
-- **Notes:** Owner-run probe repair showed MEGA answers `sml` success with
-  scalar `0` (API_OK) while the crate rejected `0`/`[0]`. The probe kit now
-  avoids crate logout, but the library bug remains for consumers. No live
-  probe conclusion is recorded here; Q-004/Q-005 stay open.
+T-133, T-134, T-135, T-136, T-137, T-138, T-139, T-140 and T-141 are completed
+and archived in `docs/TASKS-ARCHIVE.md`.
