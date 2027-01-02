@@ -59,12 +59,15 @@ pub fn encode_request<T: Serialize>(request: &T) -> Result<String, Error> {
 ///
 /// A success response whose single-element array holds an object, array or
 /// string payload (for example `[{"v":1}]`, `[[...]]` or `["<handle>"]`)
-/// returns that first element. Array errors `[<code>]` and scalar errors
-/// `<code>` become [`Error::Api`] with the numeric code preserved. Empty or
-/// whitespace-only bodies and JSON `null` map to the retryable `-3` API error.
+/// returns that first element. API_OK result code `0` — scalar `0` or the
+/// single-element array `[0]` returned by actions without a payload such as
+/// `sml` — is also success and decodes to JSON `0`. Nonzero numeric errors
+/// `[<code>]` and `<code>` become [`Error::Api`] with the numeric code
+/// preserved. Empty or whitespace-only bodies and JSON `null` map to the
+/// retryable `-3` API error.
 ///
 /// Malformed JSON, non-array top-level values, empty or multi-element arrays,
-/// zero or out-of-range codes and unexpected payload types return
+/// out-of-range codes and unexpected payload types return
 /// [`Error::UnexpectedResponse`] with a static message that never includes
 /// the raw response body.
 pub fn decode_response(body: &[u8]) -> Result<Value, Error> {
@@ -78,7 +81,7 @@ pub fn decode_response(body: &[u8]) -> Result<Value, Error> {
 
     match value {
         Value::Null => Err(Error::api(api_code::REQUEST_FAILED_RETRY)),
-        Value::Number(number) => Err(code_error(&number)),
+        Value::Number(number) => code_result(&number),
         Value::Array(mut items) => {
             if items.is_empty() {
                 return Err(Error::UnexpectedResponse("empty response array".to_owned()));
@@ -89,7 +92,7 @@ pub fn decode_response(body: &[u8]) -> Result<Value, Error> {
                 ));
             }
             match items.remove(0) {
-                Value::Number(number) => Err(code_error(&number)),
+                Value::Number(number) => code_result(&number),
                 payload @ (Value::Object(_) | Value::Array(_) | Value::String(_)) => Ok(payload),
                 _ => Err(Error::UnexpectedResponse(
                     "unexpected response payload".to_owned(),
@@ -121,19 +124,27 @@ fn trim_ascii_whitespace(mut bytes: &[u8]) -> &[u8] {
     bytes
 }
 
-fn code_error(number: &serde_json::Number) -> Error {
+fn code_result(number: &serde_json::Number) -> Result<Value, Error> {
     let code = match number.as_i64() {
         Some(code) => code,
-        None => return Error::UnexpectedResponse("unexpected API result code".to_owned()),
+        None => {
+            return Err(Error::UnexpectedResponse(
+                "unexpected API result code".to_owned(),
+            ))
+        }
     };
     let code = match i32::try_from(code) {
         Ok(code) => code,
-        Err(_) => return Error::UnexpectedResponse("API result code out of range".to_owned()),
+        Err(_) => {
+            return Err(Error::UnexpectedResponse(
+                "API result code out of range".to_owned(),
+            ))
+        }
     };
     if code == 0 {
-        return Error::UnexpectedResponse("unexpected API result code 0".to_owned());
+        return Ok(Value::from(0));
     }
-    Error::api(code)
+    Err(Error::api(code))
 }
 
 #[cfg(test)]
@@ -231,13 +242,16 @@ mod tests {
     }
 
     #[test]
-    fn zero_and_out_of_range_codes_are_unexpected() {
-        for body in [
-            b"[0]".as_slice(),
-            b"0".as_slice(),
-            b"4294967296".as_slice(),
-            b"[4294967296]".as_slice(),
-        ] {
+    fn zero_api_ok_is_success_payload() {
+        for body in [b"0".as_slice(), b"[0]".as_slice(), b" 0 \n".as_slice()] {
+            let payload = decode_response(body).expect("API_OK response");
+            assert_eq!(payload, json!(0));
+        }
+    }
+
+    #[test]
+    fn out_of_range_codes_are_unexpected() {
+        for body in [b"4294967296".as_slice(), b"[4294967296]".as_slice()] {
             let error = decode_response(body).expect_err("invalid result code");
             assert!(matches!(error, Error::UnexpectedResponse(_)));
         }

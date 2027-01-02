@@ -126,14 +126,14 @@ and MFA login without embedded credentials or live tests; public API and wire
 formats remain unchanged; fmt, clippy, tests, rustdoc and the gate print
 `GATE PASSED`.
 
-All M8 tasks T-133..T-140 are complete and archived, and the original M8
+All M8 tasks T-133..T-141 are complete and archived, and the original M8
 exit criteria are met. T-138 records the MEGA SDK reference findings in
 D-019 and D-020; T-139 corrects stale cipher comments and SDK packet notes;
 T-140 updates the security policy and this note to reflect that GitHub
-Private Vulnerability Reporting is enabled. T-141 is sliced as a
-post-completion protocol bug fix accepting MEGA API_OK `0` responses so live
-authenticated `sml` logout succeeds. Live protocol probes and publishing
-remain owner actions.
+Private Vulnerability Reporting is enabled; T-141 is a post-completion
+protocol bug fix accepting MEGA API_OK `0` responses so live authenticated
+`sml` logout succeeds. Live protocol probes and publishing remain owner
+actions.
 
 ## Later direction (unsliced)
 

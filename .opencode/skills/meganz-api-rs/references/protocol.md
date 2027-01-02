@@ -15,9 +15,12 @@ Endpoint payloads for nodes, links and transfers live in
   `sid` (session id after login), plus request-specific args (e.g. `n` for
   folder-link node fetch). Query values must be URL-encoded.
 - Success: `[{"...": ...}]` -> first element is the typed response payload.
-  Error: `[<code>]` or scalar `<code>` -> `Error::Api { code, name }`. An empty
-  body or JSON null is treated as retryable `-3`. Malformed shapes and
-  unexpected types are `Error::UnexpectedResponse`; do not echo raw bodies.
+  API_OK `0` (scalar `0` or `[0]`, e.g. `sml` success) is also success and
+  decodes to JSON `0`; typed callers that expect an object reject it as an
+  unexpected response. Error: `[<code>]` or scalar `<code>` ->
+  `Error::Api { code, name }`. An empty body or JSON null is treated as
+  retryable `-3`. Malformed shapes and unexpected types are
+  `Error::UnexpectedResponse`; do not echo raw bodies.
 - HTTP error mapping mirroring `WebClient_HttpClient`:
   - HTTP 500 with reason phrase `Server Too Busy` -> synthetic `-3`.
   - HTTP 402 with `X-Hashcash` header -> synthetic `[-27, "<challenge>"]`.
@@ -86,8 +89,9 @@ Endpoint payloads for nodes, links and transfers live in
   3. `{"a":"us","user":"<handle>"}` -> `tsid`; use it as session id with the
      random master key. Mark session as anonymous/not authenticated.
 - Logout: authenticated sessions send `{"a":"sml"}` then clear state and
-  cached `^!keys`; anonymous sessions only clear local state. Clear session
-  id, master key, RSA key, cached node/trash/keys state.
+  cached `^!keys`; anonymous sessions only clear local state. `sml` success
+  may be API_OK `0` (scalar or `[0]`). Clear session id, master key, RSA key,
+  cached node/trash/keys state.
 - Recovery key: base64url of the master key, only for authenticated
   sessions; anonymous -> `Error::Unsupported`.
 

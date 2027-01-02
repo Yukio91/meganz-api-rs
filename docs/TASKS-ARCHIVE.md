@@ -1192,3 +1192,37 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** Cosmetic follow-up after PVR was enabled and PR #4 landed;
   no behavior or contract change. Live transfer and event probes remain Q-004
   and Q-005 owner actions.
+
+### T-141 - Accept API_OK zero responses in envelope decoding
+
+- **Status:** done. Canon: commit `8e4e6c9` accepts API_OK `0`/`[0]` in
+  envelope decoding with logout regression tests, bumps to 0.2.1 and updates
+  protocol notes; gate `GATE PASSED`.
+- **Milestone:** M8 (post-completion protocol bug fix).
+- **Blocker:** -.
+- **Scope:** `src/protocol/envelope.rs` (treat MEGA API_OK result code `0`
+  as success), `tests/session.rs` (regression tests for `sml` logout),
+  `Cargo.toml` and `Cargo.lock` (version `0.2.0` -> `0.2.1`),
+  `CHANGELOG.md` (top 0.2.1 section),
+  `.opencode/skills/meganz-api-rs/references/protocol.md` (envelope and
+  logout notes), `docs/ROADMAP.md` (M8 task list and completion note),
+  `docs/TASKS.md` and `docs/TASKS-ARCHIVE.md` (T-141 row, section and archive
+  entry only). No public API signature changes, no live probes, secrets or
+  machine-local paths.
+- **Acceptance:**
+  - `decode_response` accepts scalar `0` and array `[0]` as API_OK and
+    returns JSON `0`; empty/null bodies remain retryable `-3`, negative
+    scalar/array codes remain `Error::Api`, and out-of-range or malformed
+    shapes remain `Error::UnexpectedResponse`.
+  - Authenticated `logout` succeeds against a loopback mock whose `sml`
+    response is scalar `0` or `[0]`, clears the local session and preserves
+    the existing failure/cancellation behavior; the regression test fails
+    before the fix.
+  - Version `0.2.1` and a matching `CHANGELOG.md` top section record the fix;
+    protocol reference notes API_OK zero success for actions such as `sml`.
+  - Change is secret-free; fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Owner-run probe repair showed MEGA answers `sml` success with
+  scalar `0` (API_OK) while the crate rejected `0`/`[0]`. The probe kit now
+  avoids crate logout, but the library bug remains for consumers. No live
+  probe conclusion is recorded here; Q-004/Q-005 stay open.

@@ -3,6 +3,16 @@
 All notable changes to `meganz-api-rs` are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## 0.2.1 - 2027-01-02
+
+### Fixed
+
+- Accept MEGA API_OK result code `0` (scalar `0` or `[0]`) in response
+  envelope decoding so authenticated `logout` (`sml`) succeeds against the
+  live API instead of returning `UnexpectedResponse`; zero decodes to JSON `0`
+  while nonzero errors, retryable empty/null bodies and malformed shapes keep
+  their existing behavior.
+
 ## 0.2.0 - 2026-12-30
 
 Consolidates the `0.1.1`-`0.1.5` changes for release while keeping all 0.1.0
