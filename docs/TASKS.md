@@ -13,8 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M8 are complete and archived; the docs follow-up T-140 is in
-> progress on feat/pvr-docs-wording.
+> **Gate:** M0-M8 are complete and archived (no task in flight).
 
 ## Board
 
@@ -61,7 +60,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
 | T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
-| T-140 | M8 | Refresh security policy and roadmap PVR wording | in-progress | - |
+| T-140 | M8 | Refresh security policy and roadmap PVR wording | done | - |
 
 ## M0 task details
 
@@ -104,33 +103,5 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133, T-134, T-135, T-136, T-137, T-138 and T-139 are completed and
+T-133, T-134, T-135, T-136, T-137, T-138, T-139 and T-140 are completed and
 archived in `docs/TASKS-ARCHIVE.md`.
-
-### T-140 - Refresh security policy and roadmap PVR wording
-
-- **Status:** in-progress (branch: feat/pvr-docs-wording).
-- **Milestone:** M8 (post-completion docs follow-up).
-- **Blocker:** -.
-- **Scope:** `SECURITY.md` (reporting section only), `docs/ROADMAP.md` (M8
-  task list and completion note), `docs/TASKS.md` and
-  `docs/TASKS-ARCHIVE.md` (T-140 row, section and archive entry only).
-  Docs-only; no code, public API, wire format, test, manifest, CI, version or
-  changelog changes. No live probes, secrets or machine-local paths.
-- **Acceptance:**
-  - `SECURITY.md` states that GitHub Private Vulnerability Reporting is
-    enabled for this repository instead of saying the owner must enable it;
-    the reporting instructions, fallback when the button is unavailable,
-    supported versions and scope stay intact.
-  - The M8 completion note in `docs/ROADMAP.md` no longer lists enabling
-    GitHub Private Vulnerability Reporting as a remaining owner action, keeps
-    live protocol probes and publishing as owner actions, and the M8 task list
-    records T-140 as a post-completion docs follow-up.
-  - The historical T-133 archive entry stays unchanged; change is docs-only
-    and non-secret, with no live URLs, tokens, keys, cursors, session ids, user
-    data or machine-local paths.
-  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
-    print `GATE PASSED`.
-- **Notes:** Cosmetic follow-up after PVR was enabled and PR #4 landed;
-  no behavior or contract change. Live transfer and event probes remain Q-004
-  and Q-005 owner actions.
