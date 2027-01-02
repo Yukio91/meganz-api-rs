@@ -1,7 +1,8 @@
 # MEGA protocol: transport, auth and account
 
 Read when implementing the transport, request envelope, retries, hashcash,
-login/session lifecycle, account info, session history or `^!keys` flow.
+login/session lifecycle, account info, session history, `^!keys` flow or
+server-client events.
 Endpoint payloads for nodes, links and transfers live in
 [endpoints.md](endpoints.md).
 
@@ -121,3 +122,36 @@ Endpoint payloads for nodes, links and transfers live in
 - Parsing/decryption failure of `^!keys` does not block login or nodes that
   do not need unknown share keys; node decoding falls back to share keys
   returned in `ok`/`sk`.
+
+## Server-client events (`sc`/`wsc`)
+
+SDK reference behavior behind D-020 and Q-005 (not live-verified); not
+implemented in 0.2.0.
+
+- Requires an authenticated account session. The SDK long-polls with an
+  empty POST to the API root's `wsc?sn=<cursor>&isn=1&h=1&sid=<session id>`;
+  `h=1` requests HTTP 103 heartbeats while waiting. A response `w` supplies
+  the next poll URL instead of the default; treat it as a session-bound
+  secret. The SDK reference uses a 20 s pre-response heartbeat timeout, a
+  40 s response timeout and capped exponential backoff.
+- Response object: `w` (alternate poll URL), `ir` (`1` = more batches
+  follow), `a` (action packet array), `sn` (new cursor, base64 8-byte
+  handle, last field). `f` responses also carry `sn`, which the current
+  `GetNodesResponse` ignores. The `sc?c=50` user-alert channel is separate.
+- Action packet: `a` (type) first; optional `i` originating client-instance
+  id (the SDK matches it against a random per-session client id, not the
+  account session id, and skips self-originating packets except `d`/`t`),
+  optional `isn` interim cursor (the SDK applies it only after composite
+  move `d`+`t` or new-share `s`+`t` pairs complete) and `st` opaque sequence
+  tag ordering packets against in-flight client commands. Node/share
+  families: `t` add node, `u` update node (`n` handle, optional `u` owner,
+  `at` encrypted attributes, `ts` timestamp), `d` delete node, `s`/`s2`
+  share change. Other families carry contacts, attributes, links, account,
+  chat and set data; payloads include handles and encrypted strings.
+- An HTTP 200 body may instead be a bare error code: `-3` retry, `-4` rate
+  limit, `-6` too many pending updates (SDK reloads nodes with `f`), `-15`
+  bad session (stop), `-16` blocked (stop). HTTP failures are retried by the
+  SDK with backoff while the channel is active; unexpected bodies or unknown
+  error codes stop the channel.
+- Open wire questions are tracked in Q-005; no live endpoint or secret
+  enters tests or examples.

@@ -31,6 +31,7 @@ impl UploadUrlRequest {
     }
 
     /// Returns the file size in bytes (`s`).
+    #[cfg(test)]
     pub fn size(&self) -> u64 {
         self.size
     }
@@ -99,11 +100,13 @@ impl CreateFileRequest {
     }
 
     /// Returns the destination parent node handle (`t`).
+    #[cfg(test)]
     pub fn parent_id(&self) -> &str {
         &self.parent_id
     }
 
     /// Returns the created file node entries (`n`).
+    #[cfg(test)]
     pub fn nodes(&self) -> &[CreateFileNode] {
         &self.nodes
     }
@@ -133,21 +136,25 @@ pub struct CreateFileNode {
 
 impl CreateFileNode {
     /// Returns the upload completion handle (`h`).
+    #[cfg(test)]
     pub fn completion_handle(&self) -> &str {
         &self.completion_handle
     }
 
     /// Returns the node type code (`t`), always `0` for files.
+    #[cfg(test)]
     pub fn node_type(&self) -> i64 {
         self.node_type
     }
 
     /// Returns the encrypted attributes (`a`).
+    #[cfg(test)]
     pub fn attributes(&self) -> &str {
         &self.attributes
     }
 
     /// Returns the encrypted full file key (`k`).
+    #[cfg(test)]
     pub fn encrypted_key(&self) -> &str {
         &self.encrypted_key
     }

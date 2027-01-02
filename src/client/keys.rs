@@ -16,7 +16,6 @@ use crate::util::{base64_decode, base64_url_encode};
 
 use super::MegaClient;
 
-#[allow(dead_code)] // Consumed by the T-109/T-113 ^!keys flows.
 const MAX_UPDATE_ATTEMPTS: u32 = 5;
 
 /// Cached `^!keys` state owned by [`MegaClient`].
@@ -28,7 +27,6 @@ pub(super) struct KeysCache {
     attribute: Option<KeysAttribute>,
 }
 
-#[allow(dead_code)] // Cache transitions are driven by T-109/T-113 callers.
 impl KeysCache {
     pub(super) fn new() -> Self {
         Self {
@@ -148,7 +146,6 @@ fn wipe_attribute(attribute: &mut KeysAttribute) {
     attribute.share_keys.clear();
 }
 
-#[allow(dead_code)]
 enum KeysSnapshot {
     NotLoaded,
     Legacy,
@@ -159,7 +156,6 @@ enum KeysSnapshot {
     },
 }
 
-#[allow(dead_code)]
 enum FetchedKeys {
     Legacy,
     Unreadable,
@@ -179,7 +175,6 @@ pub(crate) enum KeysExportState {
     Migrated,
 }
 
-#[allow(dead_code)] // ^!keys service is consumed by T-109 and T-113.
 impl MegaClient {
     async fn fetch_keys_attribute(&self, cancel: &CancellationToken) -> Result<FetchedKeys, Error> {
         let request: ApiRequest = UserKeysRequest::new().into();
@@ -490,6 +485,7 @@ impl MegaClient {
     }
 
     /// Returns the cached `^!keys` generation, if a valid attribute is cached.
+    #[cfg(test)]
     pub(crate) fn keys_generation(&self) -> Option<u32> {
         self.keys_lock().generation()
     }

@@ -889,3 +889,276 @@ canonical task-id order. The board rows stay in `docs/TASKS.md`.
 - **Notes:** no new features in this task. If any M6 exit criterion is unmet,
   stop and report instead of declaring readiness. Owner pushes, tags and
   publishes after local landing.
+
+### T-132 - Remove stale dead_code allowances and archived-task comments
+
+- **Status:** done. Canon: commit `6be69a6` removes 30 stale
+  `#[allow(dead_code)]` allowances and archived-task comments, drops unused
+  internal re-exports and gates test-only accessors with `#[cfg(test)]`;
+  402 tests pass; gate `GATE PASSED`.
+- **Milestone:** M7.
+- **Blocker:** -.
+- **Scope:** `src/lib.rs`, `src/client/keys.rs`, `src/client/links.rs`,
+  `src/client/mod.rs`, `src/client/nodes.rs`, `src/model/node.rs` (plus other
+  `src/` files only if they carry the same stale `#[allow(dead_code)]` pattern
+  or become unused when these are removed). No public API, wire-format or
+  runtime behavior changes. No version bump or changelog entry unless the
+  supervisor assigns one before work starts.
+- **Acceptance:**
+  - Every remaining `#[allow(dead_code)]` or
+    `#[allow(dead_code, unused_imports)]` in `src/` is either removed or kept
+    with a current, task-id-free justification; no allowance comment
+    references archived tasks such as T-108, T-109, T-113 or T-114.
+  - Allowances on items already used in non-test builds (for example
+    `MAX_UPDATE_ATTEMPTS`, `KeysSnapshot`, `FetchedKeys`,
+    `fetch_keys_attribute`, `keys_update`, `master_key`, `from_parts`,
+    `parse_key_entries`, `parse_file_attributes`, `decode_node`) are removed;
+    any genuinely unused private helper is deleted, or kept only with a
+    concrete current reason if removal would change a required crate contract.
+  - Library code still has no `unsafe`, `unwrap`, `expect`, `panic!`,
+    `todo!`, `unimplemented!`, `dbg!` or `println!` additions, no test is
+    weakened, and no new broad allow is introduced to silence a warning.
+  - `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features
+    -- -D warnings`, `cargo test --all-features`,
+    `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features` and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Low-priority hygiene follow-up from the 0.2.0 review; not a
+  correctness, security or release blocker. Check each site against non-test
+  usage before removing an allowance, and do not delete public exports or
+  compatibility behavior.
+
+### T-133 - Add SECURITY.md vulnerability disclosure policy
+
+- **Status:** done. Canon: commit `39aea50` adds `SECURITY.md` with GitHub
+  Private Vulnerability Reporting, supported versions, scope and reporting
+  guidance, and links it from `README.md`; gate `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `SECURITY.md` (new), `README.md` (security-policy link only).
+  Docs only; no public API, CI, dependency, wire-format or runtime behavior
+  change. No version bump or changelog entry.
+- **Acceptance:**
+  - `SECURITY.md` names GitHub Private Vulnerability Reporting as the private
+    channel, with no invented personal email address, and notes that the
+    owner must enable the feature in repository settings.
+  - The policy lists supported versions (`0.2.x`), in-scope issue classes
+    (cryptography and wire handling, secret redaction/zeroization, unsafe
+    input parsing, key or link exposure), out-of-scope items, what a report
+    should contain (affected version, synthetic reproduction, impact), and
+    asks reporters not to include real credentials, session ids, private
+    links or user data.
+  - `README.md` links `SECURITY.md` from the existing documentation or
+    contributing area without changing release claims.
+  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
+    print `GATE PASSED`.
+- **Notes:** Keeping the contact channel in GitHub settings avoids publishing
+  a personal address in repository text. Enabling Private Vulnerability
+  Reporting, tagging and publishing remain owner actions.
+
+### T-134 - Add dependency advisory scanning to CI
+
+- **Status:** done. Canon: commit `685221b` adds `.github/workflows/audit.yml`
+  with pinned cargo-audit 0.23.0 scanning `Cargo.lock` on push, pull request
+  and weekly schedule; local scan of 173 dependencies with `--deny warnings`
+  passed; gate `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `.github/workflows/ci.yml` or a new
+  `.github/workflows/audit.yml`, and an optional `deny.toml` when
+  `cargo-deny` is chosen. CI only; no `Cargo.toml`/`Cargo.lock` dependency
+  updates unless a reported vulnerability requires a minimal fix, in which
+  case the task report records the change and any version implication. No
+  public API or runtime behavior change.
+- **Acceptance:**
+  - A dedicated job scans `Cargo.lock` for RustSec advisories using a pinned
+    `cargo-audit` or `cargo-deny` version on push, pull request and a weekly
+    schedule; it needs no secrets and has no `continue-on-error` or silent
+    ignore list.
+  - Tool installation uses a pinned version or a full commit-pinned action,
+    not an unpinned latest install.
+  - The scan passes on the branch. Any current advisory is either fixed
+    minimally or reported to the owner without being silently suppressed.
+  - Existing fmt, clippy, test, doc, example, MSRV and lockfile-free consumer
+    jobs are unchanged; fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** CI-only task; no version bump or changelog entry. Fetching the
+  advisory database needs network in CI, while all crate tests and the local
+  gate stay offline.
+
+### T-135 - Record resumable transfer contract and staging decision
+
+- **Status:** done. Canon: commit `6d72cbe` adds D-019 and Q-004 with the
+  upload/download flow analysis, staged in-session then persisted upload
+  resume, gated download resume and owner-run probe list; gate
+  `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** -.
+- **Scope:** `docs/DECISIONS.md` (add D-019), `docs/OPEN-QUESTIONS.md` when
+  wire behavior needs an owner-run probe, and
+  `.opencode/skills/meganz-api-rs/references/protocol.md` or `endpoints.md`
+  only for factual protocol notes. Docs/research only; no `src/`, `tests/`,
+  `examples/`, manifest or CI changes. No version bump or changelog entry.
+- **Acceptance:**
+  - D-019 analyses the current upload flow (`u` temporary URL, encrypted pack
+    POSTs, completion `p`, no node handle before `p`, secret URL/file
+    key/IV/MetaMac/completion state) and download flow (per-chunk file
+    cipher, MetaMac verification, atomic file behavior), and records a staged
+    contract for resumable transfers.
+  - The decision stages uploads first: in-session resume of accepted packs is
+    evaluated separately from persisted cross-process checkpoints; any
+    persisted state defines secret handling/encryption/zeroization and does
+    not add direct `Serialize`/`Deserialize` to secret types or assume a
+    `node_id` before `p`. Download resume is gated on verified server range
+    support and cipher/MetaMac continuation feasibility.
+  - Concrete wire questions that need an owner-run live probe (for example
+    temporary upload URL lifetime/reuse, range responses, server behavior
+    after partial packs) are listed, with unresolved items recorded in
+    `docs/OPEN-QUESTIONS.md`; no live test, account or secret enters the
+    repository.
+  - No public API or code is added; protocol reference notes, if updated,
+    stay factual and secret-free. fmt, clippy, tests, rustdoc and
+    `scripts\gate.ps1 -BaseBranch develop` print `GATE PASSED`.
+- **Notes:** Blocks M9 slicing and shares decision files with T-136. Offline
+  tests remain mandatory per D-015; manual live probes are owner-run.
+
+### T-136 - Record server-client notification contract decision
+
+- **Status:** done. Canon: commit `4a844d9` adds D-020, Q-005 and protocol
+  reference notes for the server-client notification contract; gate
+  `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** T-135 (shared `docs/DECISIONS.md` and
+  `docs/OPEN-QUESTIONS.md` sequencing).
+- **Scope:** `docs/DECISIONS.md` (add D-020), `docs/OPEN-QUESTIONS.md` when
+  wire behavior needs an owner-run probe, and
+  `.opencode/skills/meganz-api-rs/references/protocol.md` or `endpoints.md`
+  only for factual protocol notes. Docs/research only; no `src/`, `tests/`,
+  `examples/`, manifest or CI changes. No version bump or changelog entry.
+- **Acceptance:**
+  - D-020 documents what MEGA server-client events would require
+    (authenticated session, event sequence cursor, long-poll request/response
+    shape and event families), separating verified protocol facts from
+    unknowns that need an owner-run live probe.
+  - The decision defines staging as an additive event-stream API, not a
+    `MegaApiClient` parity requirement, with cancellation, bounded
+    reconnect/backoff, no fire-and-forget tasks, redacted/secret-free public
+    event types and explicit cache-invalidation/refetch expectations for
+    consumers.
+  - Unresolved wire questions are recorded in `docs/OPEN-QUESTIONS.md`; no
+    live account, credential or network test enters the repository, and no
+    public code is added in this task.
+  - Protocol reference notes, if updated, stay factual and secret-free. fmt,
+    clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
+    `GATE PASSED`.
+- **Notes:** Blocks M10 slicing; M10 is scheduled after M9 under D-018.
+
+### T-137 - Add folder-link and MFA examples
+
+- **Status:** done. Canon: commit `5e82999` adds `examples/folder_link.rs`,
+  `examples/mfa_login.rs`, consumer-side throughput/ETA in
+  `examples/download_progress.rs` and README example links; examples compile
+  with `cargo check --examples --all-features`; gate `GATE PASSED`.
+- **Milestone:** M8.
+- **Blocker:** T-133 (shared `README.md` sequencing).
+- **Scope:** `examples/folder_link.rs`, `examples/mfa_login.rs`,
+  `examples/download_progress.rs` only for an optional consumer-side rate
+  example, and `README.md` (examples list only). Examples/docs only; no
+  library API, manifest or CI workflow changes; the existing
+  `cargo check --examples --all-features` job must cover the new examples.
+  No version bump or changelog entry.
+- **Acceptance:**
+  - `examples/folder_link.rs` demonstrates exporting a folder public link
+    from an authenticated session and resolving a folder link to nodes with
+    an anonymous session (or explicit environment-selected modes), taking
+    credentials/links only from arguments or environment variables. Any
+    exported link is written only as explicit command output, never in
+    errors/logs; warnings state that links embed secret keys, and no real
+    link or credential is embedded.
+  - `examples/mfa_login.rs` demonstrates login with `MEGA_EMAIL`,
+    `MEGA_PASSWORD` and `MEGA_MFA_CODE` through `login_with_mfa` and logs out
+    cleanly, printing no credentials, MFA codes, session tokens or links.
+  - `README.md` lists both examples near the existing example links without
+    claiming live coverage; both compile under
+    `cargo check --examples --all-features`, and no test, gate step or CI job
+    executes them against a live endpoint.
+  - fmt, clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop`
+    print `GATE PASSED`.
+- **Notes:** Optional: extend `examples/download_progress.rs` with a
+  consumer-side throughput/ETA calculation from timestamped snapshots without
+  changing `TransferProgress` or D-016. Folder-link operations require an
+  active session per D-007.
+
+### T-138 - Record SDK reference findings for transfer and event questions
+
+- **Status:** done. Canon: commit `855176f` adds the MEGA SDK reference
+  addenda to D-019 and D-020 and the SDK notes under Q-004 and Q-005; gate
+  `GATE PASSED`.
+- **Milestone:** M8 (post-completion docs addendum).
+- **Blocker:** -.
+- **Scope:** `docs/DECISIONS.md` (SDK reference addendum in D-019 and D-020),
+  `docs/OPEN-QUESTIONS.md` (Q-004 and Q-005 only for references and remaining
+  probe items) and `docs/ROADMAP.md` (M8 task list and completion note).
+  Docs/research only; no `src/`, `tests/`, `examples/`, protocol DTOs,
+  manifest, CI, skill reference, version or changelog changes. No live
+  probes or network tests; repository text stays English-only and
+  secret-free.
+- **Acceptance:**
+  - D-019 records a clearly labeled addendum of MEGA SDK reference behavior
+    that is not live-verified: `u` URL reuse and lifetime, pack URL/CRC and
+    response handling, retry/restart behavior, `p` error handling, download
+    path ranges without HTTP Range headers, URL refresh, AES-CTR file
+    position, chunk-MAC/MetaMac continuation and response length checks.
+    The accepted contract, staged scope and safe defaults stay unchanged.
+  - D-020 records a clearly labeled addendum of MEGA SDK reference behavior
+    that is not live-verified: `wsc` URL/auth parameters and folder-link
+    handling, `w` handling, cursor stop/backoff rules, heartbeat and request
+    timeouts, `ir`/`st`/`isn`, self-originating `i` handling, composite
+    packet operations and malformed/truncated response behavior. The
+    accepted contract and safe defaults stay unchanged.
+  - Q-004 and Q-005 distinguish SDK reference behavior from live-verified
+    facts, keep every unresolved item as an owner-run probe question, and do
+    not remove any question or change the safe default.
+  - Change is docs-only and non-secret: no live URLs, tokens, keys, cursors,
+    session ids, user data or machine-local paths enter the repository. fmt,
+    clippy, tests, rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
+    `GATE PASSED`.
+- **Notes:** Follow-up research record for T-135 and T-136; no code or public
+  API change. The owner-run probe checklist, if prepared later, stays outside
+  the repository.
+
+### T-139 - Correct file cipher docs and SDK packet notes
+
+- **Status:** done. Canon: commit `4dc8593` corrects the file cipher counter
+  comments and SDK packet notes in the listed files; docs/comments only;
+  gate `GATE PASSED`.
+- **Milestone:** M8 (post-completion docs follow-up).
+- **Blocker:** -.
+- **Scope:** `src/crypto/file_cipher.rs` (module comment only),
+  `.opencode/skills/meganz-api-rs/references/crypto.md`,
+  `.opencode/skills/meganz-api-rs/references/protocol.md`,
+  `docs/DECISIONS.md` (D-019 consequences note only) and `docs/ROADMAP.md`
+  (M8 task list and completion note). Comments/docs only; no code behavior,
+  public API, wire format, test, manifest, CI, version or changelog changes.
+  No live probes or secrets.
+- **Acceptance:**
+  - The `file_cipher.rs` module comment and the skill `crypto.md` section
+    no longer claim that the AES-CTR block counter restarts per chunk; they
+    state that the counter runs continuously across the whole file while
+    the per-chunk AES-ECB MAC is re-seeded at chunk boundaries and chunk
+    MACs are folded into the file MAC and MetaMac. Behavior and tests stay
+    unchanged.
+  - `.opencode/skills/meganz-api-rs/references/protocol.md` describes `i`
+    as the originating client-instance id (self-originating packets are
+    skipped except `d`/`t`) and `isn` as an interim cursor applied only
+    after composite move/share pairs complete, labeled as SDK reference
+    behavior (not live-verified); Q-005 open questions and safe defaults
+    stay unchanged.
+  - D-019 no longer says the inaccurate counter wording still needs a
+    follow-up; it points to this correction without changing the accepted
+    contract.
+  - Change is docs/comments only and non-secret; fmt, clippy, tests,
+    rustdoc and `scripts\gate.ps1 -BaseBranch develop` print
+    `GATE PASSED`.
+- **Notes:** Follow-up to D-019 and T-138 review findings; no product code
+  or API change. Live transfer and event probes remain Q-004/Q-005 owner
+  actions.

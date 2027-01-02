@@ -93,6 +93,60 @@ in CI; examples compile; README and `docs/USAGE.md` describe 0.2.0;
 All M6 tasks T-124..T-131 are complete and archived, and the exit criteria
 are met; tagging and publishing remain owner actions.
 
+## M7 - Post-0.2.0 cleanup (done)
+
+Small non-behavioral maintenance after 0.2.0: remove stale
+`#[allow(dead_code)]` suppressions and archived-task comments, and delete or
+justify any unused private code they masked. Tasks: T-132.
+
+**Exit criteria:** no `#[allow(dead_code)]` attribute references an archived
+task or suppresses code that is actually used; genuinely unused private items
+are removed or kept with a current task-id-free reason; public API, wire
+formats and runtime behavior are unchanged; fmt, clippy, tests, rustdoc and
+the gate print `GATE PASSED`.
+
+All M7 tasks T-132 are complete and archived, and the exit criteria are met.
+
+## M8 - Security policy, protocol decisions and examples (done)
+
+Post-0.2.0 preparation without public API, wire-format or runtime behavior
+changes: add a security policy, scan dependencies for advisories in CI, record
+protocol decisions for resumable transfers and server-client notifications,
+and add examples for existing folder-link and MFA flows. Tasks: T-133, T-134,
+T-135, T-136, T-137, plus the post-completion docs addendum T-138 and docs
+follow-up T-139.
+
+**Exit criteria:** `SECURITY.md` documents private vulnerability reporting
+without a personal address and is linked from README; CI runs a pinned
+advisory scan against `Cargo.lock` on push, pull request and a weekly schedule
+without secrets; D-019 and D-020 record the resumable-transfer and
+server-client-event contracts, staged scope and open wire questions requiring
+owner-run probes; compile-checked examples cover folder-link export/resolution
+and MFA login without embedded credentials or live tests; public API, wire
+formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
+tests, rustdoc and the gate print `GATE PASSED`.
+
+All M8 tasks T-133..T-139 are complete and archived, and the exit criteria
+are met. T-138 records the MEGA SDK reference findings in D-019 and D-020;
+T-139 corrects stale cipher comments and SDK packet notes. Enabling GitHub
+Private Vulnerability Reporting, live protocol probes and publishing remain
+owner actions.
+
+## Later direction (unsliced)
+
+Per D-018, the next milestones are not part of the executable queue until
+their decisions and task slices exist:
+
+- **M9 (0.3.0):** resumable transfers, uploads first (in-session pack resume
+  before persisted secret checkpoints); download resume only after verified
+  range and cipher/MetaMac feasibility (D-019).
+- **M10:** server-client notification stream with cancellation, bounded
+  reconnect and redacted event types (D-020), after M9.
+- **M11:** general share management after a separate protocol decision;
+  password-protected links and file versioning are later candidates.
+- **Toward 1.0:** additive transport abstraction and fuzzing for untrusted
+  parsing.
+
 ## Downstream: MegaAccountChecker (separate repository)
 
 Not part of this board and not built from this crate. Planned slices for the

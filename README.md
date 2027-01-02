@@ -97,7 +97,13 @@ async fn main() -> Result<(), Error> {
 
 See [`examples/upload_file.rs`](examples/upload_file.rs) for a bounded-memory
 upload with progress and [`examples/download_progress.rs`](examples/download_progress.rs)
-for a public-link download with progress.
+for a public-link download with consumer-side throughput and ETA estimates.
+[`examples/folder_link.rs`](examples/folder_link.rs) exports a folder link from
+an authenticated session and resolves a folder link anonymously;
+[`examples/mfa_login.rs`](examples/mfa_login.rs) logs in with a one-time MFA
+code. Examples are compiled in CI but are not run against live accounts;
+credentials, links and codes are read only from arguments or environment
+variables.
 
 ## Authentication and MFA
 
@@ -217,6 +223,13 @@ repository or CI:
 3. Run `cargo publish` from an authenticated crates.io environment.
 4. Verify the crates.io and docs.rs pages and the GitHub release/tag after
    propagation.
+
+## Security
+
+Report security vulnerabilities privately through GitHub Private Vulnerability
+Reporting as described in [`SECURITY.md`](SECURITY.md). Do not open a public
+issue for security problems, and do not include real credentials, session ids
+or private links with keys in reports.
 
 ## Contributing workflow
 

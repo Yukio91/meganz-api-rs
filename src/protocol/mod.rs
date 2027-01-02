@@ -15,18 +15,15 @@ pub mod transfer;
 
 pub use account::{
     AccountInformationRequest, AccountInformationResponse, SessionHistoryRequest,
-    SessionHistoryResponse, SessionHistoryRow,
+    SessionHistoryResponse,
 };
 pub use auth::{
     AnonymousLoginRequest, LoginRequest, LoginResponse, LogoutRequest, PreloginRequest,
     PreloginResponse, TemporarySessionResponse,
 };
 pub use envelope::{decode_response, encode_request, ApiRequest};
-pub use keys::{
-    UpdateUserKeysRequest, UpdateUserKeysResponse, UserKeysAttribute, UserKeysRequest,
-    UserKeysResponse,
-};
+pub use keys::{UpdateUserKeysRequest, UpdateUserKeysResponse, UserKeysRequest, UserKeysResponse};
 pub use links::{DownloadUrlResponse, GetDownloadLinkRequest, GetDownloadUrlRequest};
-pub use mutations::{CreateFolderNode, CreateFolderRequest, RenameRequest};
-pub use nodes::{decrypt_share_key, GetNodesRequest, GetNodesResponse, RawNode, SharedKeyEntry};
-pub use transfer::{CreateFileNode, CreateFileRequest, UploadUrlRequest, UploadUrlResponse};
+pub use mutations::{CreateFolderRequest, RenameRequest};
+pub use nodes::{GetNodesRequest, GetNodesResponse, RawNode};
+pub use transfer::{CreateFileRequest, UploadUrlRequest, UploadUrlResponse};

@@ -13,7 +13,7 @@ Milestone definitions and exit criteria live in `docs/ROADMAP.md`.
 Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
-> **Gate:** M0-M6 are complete and archived (no task in flight).
+> **Gate:** M0-M8 are complete and archived (no task in flight).
 
 ## Board
 
@@ -52,6 +52,14 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-129 | M6 | Honest MSRV and lockfile-free consumer CI | done | T-128 |
 | T-130 | M6 | Compile-checked examples and 0.2.0 user docs | done | T-129 |
 | T-131 | M6 | 0.2.0 release readiness | done | T-124..T-130 |
+| T-132 | M7 | Remove stale dead_code allowances and archived-task comments | done | - |
+| T-133 | M8 | Add SECURITY.md vulnerability disclosure policy | done | - |
+| T-134 | M8 | Add dependency advisory scanning to CI | done | - |
+| T-135 | M8 | Record resumable transfer contract and staging decision | done | - |
+| T-136 | M8 | Record server-client notification contract decision | done | T-135 |
+| T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
+| T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
+| T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
 
 ## M0 task details
 
@@ -86,4 +94,13 @@ T-123 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 ## M6 - Streaming uploads, progress and 0.2.0
 
 T-124, T-125, T-126, T-127, T-128, T-129, T-130 and T-131 are completed and
+archived in `docs/TASKS-ARCHIVE.md`.
+
+## M7 - Post-0.2.0 cleanup
+
+T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
+
+## M8 - Security policy, protocol decisions and examples
+
+T-133, T-134, T-135, T-136, T-137, T-138 and T-139 are completed and
 archived in `docs/TASKS-ARCHIVE.md`.

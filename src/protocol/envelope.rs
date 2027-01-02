@@ -41,6 +41,7 @@ impl ApiRequest {
     }
 
     /// Returns the action name (the `a` field).
+    #[cfg(test)]
     pub fn action(&self) -> &str {
         &self.a
     }

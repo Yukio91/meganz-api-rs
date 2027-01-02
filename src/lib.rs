@@ -54,14 +54,11 @@
 pub mod client;
 // Internal layers keep public-style item visibility for tests and sibling
 // modules; they are not part of the crate's public API.
-#[allow(dead_code)]
 mod crypto;
 pub mod error;
 pub mod model;
 pub mod options;
-#[allow(dead_code, unused_imports)]
 mod protocol;
-#[allow(dead_code, unused_imports)]
 mod transport;
 pub mod util;
 
