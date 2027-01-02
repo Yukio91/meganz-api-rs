@@ -60,6 +60,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-137 | M8 | Add folder-link and MFA examples | done | T-133 |
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
 | T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
+| T-140 | M8 | Refresh security policy and roadmap PVR wording | done | - |
 
 ## M0 task details
 
@@ -102,5 +103,5 @@ T-132 is completed and archived in `docs/TASKS-ARCHIVE.md`.
 
 ## M8 - Security policy, protocol decisions and examples
 
-T-133, T-134, T-135, T-136, T-137, T-138 and T-139 are completed and
+T-133, T-134, T-135, T-136, T-137, T-138, T-139 and T-140 are completed and
 archived in `docs/TASKS-ARCHIVE.md`.

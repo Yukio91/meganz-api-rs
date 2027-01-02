@@ -114,7 +114,7 @@ changes: add a security policy, scan dependencies for advisories in CI, record
 protocol decisions for resumable transfers and server-client notifications,
 and add examples for existing folder-link and MFA flows. Tasks: T-133, T-134,
 T-135, T-136, T-137, plus the post-completion docs addendum T-138 and docs
-follow-up T-139.
+follow-ups T-139 and T-140.
 
 **Exit criteria:** `SECURITY.md` documents private vulnerability reporting
 without a personal address and is linked from README; CI runs a pinned
@@ -126,11 +126,12 @@ and MFA login without embedded credentials or live tests; public API, wire
 formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
 tests, rustdoc and the gate print `GATE PASSED`.
 
-All M8 tasks T-133..T-139 are complete and archived, and the exit criteria
+All M8 tasks T-133..T-140 are complete and archived, and the exit criteria
 are met. T-138 records the MEGA SDK reference findings in D-019 and D-020;
-T-139 corrects stale cipher comments and SDK packet notes. Enabling GitHub
-Private Vulnerability Reporting, live protocol probes and publishing remain
-owner actions.
+T-139 corrects stale cipher comments and SDK packet notes; T-140 updates the
+security policy and this note to reflect that GitHub Private Vulnerability
+Reporting is enabled. Live protocol probes and publishing remain owner
+actions.
 
 ## Later direction (unsliced)
 
