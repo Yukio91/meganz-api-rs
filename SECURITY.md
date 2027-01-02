@@ -2,15 +2,14 @@
 
 ## Reporting a vulnerability
 
-GitHub Private Vulnerability Reporting is the private channel for this
-repository. Open the repository's **Security** tab and choose **Report a
-vulnerability**. Do not open a public issue, pull request or discussion for a
-security problem.
+GitHub Private Vulnerability Reporting is enabled for this repository and is
+the private channel for security reports. Open the repository's **Security**
+tab and choose **Report a vulnerability**. Do not open a public issue, pull
+request or discussion for a security problem.
 
-The repository owner must enable GitHub Private Vulnerability Reporting in
-the repository settings for this channel to be available. If the reporting
-button is unavailable, open a minimal public issue asking the owner to provide
-a private channel; do not include vulnerability details in that issue.
+If the reporting button is unavailable, open a minimal public issue asking the
+owner to provide a private channel; do not include vulnerability details in
+that issue.
 
 Reports and follow-up discussion are handled privately with the reporter.
 Please allow time for investigation and a coordinated fix and release before
