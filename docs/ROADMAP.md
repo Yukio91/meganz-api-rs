@@ -114,7 +114,7 @@ changes: add a security policy, scan dependencies for advisories in CI, record
 protocol decisions for resumable transfers and server-client notifications,
 and add examples for existing folder-link and MFA flows. Tasks: T-133, T-134,
 T-135, T-136, T-137, plus the post-completion docs addendum T-138 and docs
-follow-up T-139.
+follow-ups T-139 and T-140.
 
 **Exit criteria:** `SECURITY.md` documents private vulnerability reporting
 without a personal address and is linked from README; CI runs a pinned
