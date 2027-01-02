@@ -109,12 +109,12 @@ All M7 tasks T-132 are complete and archived, and the exit criteria are met.
 
 ## M8 - Security policy, protocol decisions and examples (done)
 
-Post-0.2.0 preparation without public API, wire-format or runtime behavior
-changes: add a security policy, scan dependencies for advisories in CI, record
-protocol decisions for resumable transfers and server-client notifications,
-and add examples for existing folder-link and MFA flows. Tasks: T-133, T-134,
-T-135, T-136, T-137, plus the post-completion docs addendum T-138 and docs
-follow-ups T-139 and T-140.
+Post-0.2.0 preparation without public API or wire-format changes: add a
+security policy, scan dependencies for advisories in CI, record protocol
+decisions for resumable transfers and server-client notifications, and add
+examples for existing folder-link and MFA flows. Tasks: T-133, T-134, T-135,
+T-136, T-137, plus the post-completion docs addendum T-138, docs follow-ups
+T-139 and T-140, and the post-completion protocol bug fix T-141.
 
 **Exit criteria:** `SECURITY.md` documents private vulnerability reporting
 without a personal address and is linked from README; CI runs a pinned
@@ -122,16 +122,18 @@ advisory scan against `Cargo.lock` on push, pull request and a weekly schedule
 without secrets; D-019 and D-020 record the resumable-transfer and
 server-client-event contracts, staged scope and open wire questions requiring
 owner-run probes; compile-checked examples cover folder-link export/resolution
-and MFA login without embedded credentials or live tests; public API, wire
-formats, runtime behavior and existing tests remain unchanged; fmt, clippy,
-tests, rustdoc and the gate print `GATE PASSED`.
+and MFA login without embedded credentials or live tests; public API and wire
+formats remain unchanged; fmt, clippy, tests, rustdoc and the gate print
+`GATE PASSED`.
 
-All M8 tasks T-133..T-140 are complete and archived, and the exit criteria
-are met. T-138 records the MEGA SDK reference findings in D-019 and D-020;
-T-139 corrects stale cipher comments and SDK packet notes; T-140 updates the
-security policy and this note to reflect that GitHub Private Vulnerability
-Reporting is enabled. Live protocol probes and publishing remain owner
-actions.
+All M8 tasks T-133..T-140 are complete and archived, and the original M8
+exit criteria are met. T-138 records the MEGA SDK reference findings in
+D-019 and D-020; T-139 corrects stale cipher comments and SDK packet notes;
+T-140 updates the security policy and this note to reflect that GitHub
+Private Vulnerability Reporting is enabled. T-141 is sliced as a
+post-completion protocol bug fix accepting MEGA API_OK `0` responses so live
+authenticated `sml` logout succeeds. Live protocol probes and publishing
+remain owner actions.
 
 ## Later direction (unsliced)
 
