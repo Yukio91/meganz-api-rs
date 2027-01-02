@@ -14,7 +14,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 `docs/OPEN-QUESTIONS.md`.
 
 > **Gate:** M0-M8 are complete and archived; the post-completion protocol
-> bug fix T-141 is sliced below and no task is in flight.
+> bug fix T-141 is in progress on feat/logout-api-ok-zero.
 
 ## Board
 
@@ -62,7 +62,7 @@ Decisions live in `docs/DECISIONS.md`; open owner questions in
 | T-138 | M8 | Record SDK reference findings for transfer and event questions | done | - |
 | T-139 | M8 | Correct file cipher docs and SDK packet notes | done | - |
 | T-140 | M8 | Refresh security policy and roadmap PVR wording | done | - |
-| T-141 | M8 | Accept API_OK zero responses in envelope decoding | planned | - |
+| T-141 | M8 | Accept API_OK zero responses in envelope decoding | in-progress | - |
 
 ## M0 task details
 
@@ -110,7 +110,7 @@ archived in `docs/TASKS-ARCHIVE.md`.
 
 ### T-141 - Accept API_OK zero responses in envelope decoding
 
-- **Status:** planned (branch: -).
+- **Status:** in-progress (branch: feat/logout-api-ok-zero).
 - **Milestone:** M8 (post-completion protocol bug fix).
 - **Blocker:** -.
 - **Scope:** `src/protocol/envelope.rs` (treat MEGA API_OK result code `0`
